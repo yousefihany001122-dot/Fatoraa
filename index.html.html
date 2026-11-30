@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>فواتير المعرض</title>
+<meta name="theme-color" content="#0E7C6B">
+<meta name="description" content="تطبيق فواتير بسيط: اعمل فاتورة صورة وابعتاها واتساب">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="فواتير المعرض">
+<style>
+  :root{
+    --brand:#0E7C6B; --brand-dark:#0A5E51; --brand-soft:#E6F4F1;
+    --ink:#0F172A; --muted:#64748B; --line:#E2E8F0;
+    --bg:#F4F6F8; --card:#FFFFFF; --warn:#B45309; --danger:#B91C1C;
+    --radius:18px; --shadow:0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.06);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; padding:0; height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+    font-size:16px; line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  [hidden]{display:none!important}
+  .app{max-width:520px; margin:0 auto; min-height:100%; display:flex; flex-direction:column;
+       padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 24px);}
+  .screen{display:flex; flex-direction:column; gap:14px; flex:1}
+
+  /* top bar */
+  .topbar{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 2px 2px}
+  .brand{display:flex; align-items:center; gap:9px; min-width:0}
+  .logo{width:34px; height:34px; border-radius:10px; background:var(--brand); color:#fff;
+        display:grid; place-items:center; font-weight:800; font-size:15px; flex:0 0 auto}
+  .brand h1{font-size:16px; margin:0; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .brand small{display:block; font-size:11.5px; color:var(--muted); font-weight:500; margin-top:-2px}
+  .icon-btn{width:38px; height:38px; border-radius:12px; border:1px solid var(--line); background:var(--card);
+            display:grid; place-items:center; font-size:17px; color:var(--muted); cursor:pointer}
+
+  /* cards */
+  .card{background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px; border:1px solid rgba(226,232,240,.7)}
+  .card h2{font-size:17px; margin:0 0 4px; font-weight:800}
+  .muted{color:var(--muted); font-size:13.5px}
+  .center{text-align:center}
+
+  /* counter */
+  .counter{display:flex; align-items:center; gap:14px}
+  .ring{position:relative; width:64px; height:64px; flex:0 0 auto}
+  .ring svg{transform:rotate(-90deg)}
+  .ring b{position:absolute; inset:0; display:grid; place-items:center; font-size:15px; font-weight:800}
+  .counter .txt{min-width:0}
+  .counter .txt b{display:block; font-size:15px}
+  .dots{display:flex; gap:5px; margin-top:7px}
+  .dot{width:100%; height:7px; border-radius:99px; background:#E8EDF2}
+  .dot.on{background:var(--brand)}
+
+  /* buttons */
+  .btn{appearance:none; border:0; border-radius:14px; padding:15px 18px; font-size:16px; font-weight:800;
+       font-family:inherit; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;
+       width:100%; transition:transform .06s ease, filter .15s ease}
+  .btn:active{transform:scale(.985)}
+  .btn.primary{background:var(--brand); color:#fff; box-shadow:0 8px 18px rgba(14,124,107,.25)}
+  .btn.primary:active{background:var(--brand-dark)}
+  .btn.ghost{background:var(--card); color:var(--ink); border:1px solid var(--line)}
+  .btn.wa{background:#25D366; color:#0B3D20; box-shadow:0 8px 18px rgba(37,211,102,.28)}
+  .btn.danger{background:#FEF2F2; color:var(--danger); border:1px solid #FECACA}
+  .btn.sm{padding:10px 14px; font-size:14px; border-radius:11px; width:auto}
+  .btn[disabled]{opacity:.55; pointer-events:none}
+  .btn .big{font-size:20px; line-height:1}
+
+  /* form */
+  .field{display:flex; flex-direction:column; gap:6px}
+  .field label{font-size:13px; font-weight:700; color:#334155}
+  input,select,textarea{font-family:inherit; font-size:16px; color:var(--ink); background:#F8FAFC;
+        border:1.5px solid var(--line); border-radius:12px; padding:12px 14px; width:100%; outline:none}
+  input:focus{border-color:var(--brand); background:#fff}
+  input::placeholder{color:#94A3B8}
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .items-head{display:flex; align-items:center; justify-content:space-between; margin-top:4px}
+  .items-head b{font-size:14px}
+  .item-row{display:flex; flex-direction:column; gap:8px; border:1px solid var(--line); border-radius:14px;
+            padding:10px; margin-bottom:10px; background:#FCFDFD}
+  .item-row input.name{background:#fff; font-size:15px; text-align:right}
+  .item-sub{display:grid; grid-template-columns:1fr 1fr 44px; gap:8px; align-items:end}
+  .mini{display:flex; flex-direction:column; gap:4px}
+  .mini span{font-size:11px; color:var(--muted); font-weight:700}
+  .mini input{padding:9px 10px; font-size:15px; text-align:center; background:#fff}
+  .item-row .del{border:0; background:#FEF2F2; color:#B91C1C; border-radius:11px; height:42px; width:44px;
+                 font-size:16px; cursor:pointer}
+  .chips{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+  .chip{border:1.5px solid var(--line); background:#F8FAFC; color:#334155; font-family:inherit;
+        font-size:14.5px; font-weight:700; padding:9px 17px; border-radius:99px; cursor:pointer}
+  .chip.on{background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 4px 12px rgba(14,124,107,.22)}
+  .total-bar{display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-radius:14px;
+             background:var(--brand-soft); font-weight:800}
+  .total-bar span{font-size:14px; color:#0B5A4C}
+  .total-bar b{font-size:22px; color:var(--brand-dark)}
+
+  /* invoice list */
+  .list{display:flex; flex-direction:column; gap:8px}
+  .inv{display:flex; align-items:center; gap:10px; padding:11px 13px; background:var(--card); border-radius:13px;
+       border:1px solid rgba(226,232,240,.8); cursor:pointer}
+  .inv .no{width:30px; height:30px; border-radius:9px; background:var(--brand-soft); color:var(--brand-dark);
+           display:grid; place-items:center; font-size:12.5px; font-weight:800; flex:0 0 auto}
+  .inv .who{flex:1; min-width:0}
+  .inv .who b{display:block; font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .inv .who small{color:var(--muted); font-size:12px}
+  .inv .amt{font-weight:800; font-size:14.5px; color:var(--brand-dark); white-space:nowrap}
+
+  /* preview */
+  .shot{border-radius:16px; overflow:hidden; box-shadow:0 10px 30px rgba(15,23,42,.16); background:#fff}
+  .shot img{display:block; width:100%; height:auto}
+  .hint{font-size:12.5px; color:var(--muted); text-align:center; padding:0 8px}
+  .stack{display:flex; flex-direction:column; gap:10px}
+
+  /* setup */
+  .hero{display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; padding:18px 0 4px}
+  .hero .logo{width:74px; height:74px; border-radius:22px; font-size:30px; box-shadow:0 12px 26px rgba(14,124,107,.28)}
+  .hero h2{font-size:23px; margin:6px 0 0; font-weight:800}
+  .hero p{margin:0; color:var(--muted); font-size:14px; max-width:300px}
+
+  /* toast */
+  #toast{position:fixed; inset-inline:0; bottom:calc(env(safe-area-inset-bottom) + 18px); display:flex; justify-content:center;
+         pointer-events:none; z-index:50}
+  #toast div{background:#0F172A; color:#fff; font-size:13.5px; font-weight:600; padding:11px 18px; border-radius:99px;
+             box-shadow:0 10px 24px rgba(15,23,42,.28); opacity:0; transform:translateY(8px); transition:.2s}
+  #toast div.show{opacity:1; transform:none}
+  .foot{text-align:center; font-size:11.5px; color:#94A3B8; padding-top:4px}
+  .err{color:#B91C1C; font-size:13px; font-weight:700; margin:0; text-align:center}
+  .note{background:#FFFBEB; border:1px solid #FDE68A; color:#92400E; border-radius:13px; padding:11px 13px; font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar" id="topbar" hidden>
+    <div class="brand">
+      <div class="logo">ف</div>
+      <div><h1 id="shop-title">فواتير المعرض</h1><small id="shop-sub"></small></div>
+    </div>
+    <button class="icon-btn" id="btn-settings" aria-label="الإعدادات">⚙</button>
+  </div>
+
+  <main style="display:flex;flex-direction:column;flex:1">
+
+    <!-- ===== login ===== -->
+    <section class="screen" id="s-login" hidden>
+      <div class="hero">
+        <div class="logo">ف</div>
+        <h2>فواتير المعرض</h2>
+        <p>سجّل دخولك عشان تشوف فواتير المحل.</p>
+      </div>
+      <form class="card" id="login-form" style="display:flex;flex-direction:column;gap:14px">
+        <div class="field"><label for="login-email">الإيميل</label>
+          <input id="login-email" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" dir="ltr"></div>
+        <div class="field"><label for="login-password">الباسورد</label>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="••••••••" dir="ltr"></div>
+        <p class="err" id="login-error" hidden></p>
+        <button class="btn primary" type="submit" id="login-submit">دخول</button>
+      </form>
+      <p class="hint">الحساب بيتعمل من صاحب المعرض. مفيش تسجيل جديد من هنا.</p>
+    </section>
+
+    <!-- ===== setup ===== -->
+    <section class="screen" id="s-setup" hidden>
+      <div class="hero">
+        <div class="logo">ف</div>
+        <h2>فواتير المعرض</h2>
+        <p>اعمل فاتورة في ثانية، وابعتها صورة على واتساب.</p>
+      </div>
+      <div class="card">
+        <h2>بياناتك مرة واحدة بس</h2>
+        <p class="muted" style="margin:0 0 14px">هتتحفظ على الموبايل وتظهر في كل فاتورة.</p>
+        <div class="stack">
+          <div class="field"><label for="set-shop">اسم المحل أو اسمك</label>
+            <input id="set-shop" value="الهداية للأدوات الصحية وفلاتر المياه" autocomplete="organization"></div>
+          <div class="field"><label for="set-phone">رقم واتساب بتاعك</label>
+            <input id="set-phone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel"></div>
+          <button class="btn primary" id="btn-save-setup">يلا نبدأ</button>
+        </div>
+      </div>
+      <p class="hint">مش بنسألك على إيميل ولا باسورد. بياناتك على جهازك بس.</p>
+    </section>
+
+    <!-- ===== home ===== -->
+    <section class="screen" id="s-home" hidden>
+      <div class="card">
+        <div class="counter">
+          <div class="ring">
+            <svg width="64" height="64" viewBox="0 0 64 64">
+              <circle cx="32" cy="32" r="27" fill="none" stroke="#E8EDF2" stroke-width="7"></circle>
+              <circle id="ring-fg" cx="32" cy="32" r="27" fill="none" stroke="#0E7C6B" stroke-width="7"
+                      stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"></circle>
+            </svg>
+            <b id="ring-txt">0/5</b>
+          </div>
+          <div class="txt">
+            <b id="batch-title">لسه مفيش فواتير في الملخص</b>
+            <div class="muted" id="batch-sub">كل 5 فواتير بنجمعهم في ملخص واحد</div>
+            <div class="dots" id="dots"></div>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn primary" id="btn-new" style="padding:20px">
+        <span class="big">＋</span> فاتورة جديدة
+      </button>
+      <button class="btn ghost" id="btn-summary" hidden>📦 اعمل ملخص الـ5 فواتير</button>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
+        <b style="font-size:14px">آخر الفواتير</b>
+        <span class="muted" id="count-all"></span>
+      </div>
+      <div class="list" id="inv-list"></div>
+      <p class="hint" id="empty-hint">اضغط "فاتورة جديدة" وزوّد الأصناف اللي عايزها.</p>
+    </section>
+
+    <!-- ===== form ===== -->
+    <section class="screen" id="s-form" hidden>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button class="icon-btn" id="btn-form-back" aria-label="رجوع">→</button>
+        <b style="font-size:17px" id="form-title">فاتورة جديدة</b>
+      </div>
+      <form id="invoice-form" class="card" style="display:flex;flex-direction:column;gap:14px">
+        <div class="row2">
+          <div class="field"><label for="f-customer">اسم العميل</label>
+            <input id="f-customer" placeholder="اسم العميل" autocomplete="off" required></div>
+          <div class="field"><label for="f-phone">واتساب العميل</label>
+            <input id="f-phone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="off" required></div>
+        </div>
+
+        <div>
+          <div class="items-head"><b>مين الباع؟</b></div>
+          <div class="chips" id="seller-chips"></div>
+        </div>
+
+        <div>
+          <div class="items-head"><b>الأصناف</b>
+            <button type="button" class="btn ghost sm" id="btn-add-item">＋ زوّد صنف</button></div>
+          <div id="items"></div>
+        </div>
+
+        <div class="total-bar"><span>الإجمالي</span><b id="f-total">0 ج.م</b></div>
+        <button class="btn primary" type="submit" id="form-submit">اعمل الفاتورة</button>
+      </form>
+      <p class="hint">السعر والكمية أرقام بس. الإجمالي بيتحسب لوحده.</p>
+    </section>
+
+    <!-- ===== invoice preview ===== -->
+    <section class="screen" id="s-invoice" hidden>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button class="icon-btn" id="btn-inv-back" aria-label="رجوع">→</button>
+        <b style="font-size:17px">الفاتورة جاهزة</b>
+      </div>
+      <div class="shot"><img id="invoice-img" alt="الفاتورة"></div>
+      <div class="stack">
+        <button class="btn wa" id="btn-share-inv">📤 ابعتها على واتساب</button>
+        <div class="row2">
+          <button class="btn ghost" id="btn-edit-inv">✏️ عدّل الفاتورة</button>
+          <button class="btn danger" id="btn-del-inv">🗑 امسح الفاتورة</button>
+        </div>
+        <button class="btn ghost" id="btn-dl-inv">⬇ نزّل الصورة</button>
+      </div>
+      <p class="hint">واتساب هيفتح على شات العميل. الصورة اتنسخت، دوس في خانة الكتابة واختار "لصق" وبعدين إرسال.</p>
+    </section>
+
+    <!-- ===== summary preview ===== -->
+    <section class="screen" id="s-summary" hidden>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button class="icon-btn" id="btn-sum-back" aria-label="رجوع">→</button>
+        <b style="font-size:17px">ملخص الـ5 فواتير</b>
+      </div>
+      <div class="shot"><img id="summary-img" alt="ملخص الفواتير"></div>
+      <div class="stack">
+        <button class="btn wa" id="btn-share-sum">📤 ابعت الملخص على واتساب</button>
+        <button class="btn ghost" id="btn-dl-sum">⬇ نزّل الصورة</button>
+        <button class="btn ghost" id="btn-reset-batch">ابدأ ملخص جديد</button>
+      </div>
+      <p class="hint" id="sum-hint">بعد ما تبعته، العداد بيرجع من الأول.</p>
+    </section>
+
+    <!-- ===== settings ===== -->
+    <section class="screen" id="s-settings" hidden>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button class="icon-btn" id="btn-set-back" aria-label="رجوع">→</button>
+        <b style="font-size:17px">الإعدادات</b>
+      </div>
+      <div class="card stack">
+        <div class="field"><label for="cfg-shop">اسم المحل</label><input id="cfg-shop"></div>
+        <div class="field"><label for="cfg-phone">رقم واتساب</label><input id="cfg-phone" inputmode="tel"></div>
+        <div class="field"><label for="cfg-sum-phone">رقم واتساب اللي بيستقبل الملخص</label><input id="cfg-sum-phone" inputmode="tel" placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label for="cfg-sellers">أسماء الباعين (افصل بينهم بفاصلة)</label><input id="cfg-sellers" placeholder="يوسف، أ. هاني، محمد"></div>
+        <button class="btn primary" id="btn-save-cfg">حفظ</button>
+      </div>
+      <div class="card stack">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div><b style="font-size:14.5px">الملخص الحالي</b>
+            <div class="muted" id="cfg-batch-txt">0 من 5</div></div>
+          <button class="btn ghost sm" id="btn-cfg-reset">ابدأ ملخص جديد</button>
+        </div>
+      </div>
+      <div class="card stack">
+        <b style="font-size:14.5px">تثبيت التطبيق</b>
+        <p class="muted" style="margin:0">لو مش مثبّت: من قائمة المتصفح (الثلاث نقط) اختار "تثبيت التطبيق" أو "إضافة للشاشة الرئيسية".</p>
+        <button class="btn ghost sm" id="btn-install" hidden>ثبّت التطبيق</button>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div style="min-width:0">
+            <b style="font-size:14.5px">الحساب</b>
+            <div class="muted" id="account-line">—</div>
+          </div>
+          <button class="btn ghost sm" id="btn-logout">تسجيل خروج</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div style="min-width:0">
+            <b style="font-size:14.5px">المزامنة</b>
+            <div class="muted" id="sync-line">لسه مزامناش</div>
+          </div>
+          <button class="btn ghost sm" id="btn-sync">🔄 زامن دلوقتي</button>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <b style="font-size:14.5px">نسخة احتياطية</b>
+        <p class="muted" style="margin:0">نزّل ملف فيه كل الفواتير، وترجعه في أي وقت.</p>
+        <button class="btn ghost" id="btn-backup">💾 نسخة احتياطية</button>
+        <button class="btn ghost" id="btn-restore">📥 استرجاع نسخة</button>
+        <input type="file" id="restore-file" accept="application/json,.json" hidden>
+      </div>
+      <div class="note">فواتيرك محفوظة على الموبايل وبتتزامن مع السحابة أول ما يبقى فيه نت. خد نسخة احتياطية كل فترة كمان، عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
+      <button class="btn danger" id="btn-wipe">مسح كل البيانات</button>
+      <p class="foot">فواتير المعرض · نسخة 1.0</p>
+    </section>
+
+  </main>
+</div>
+<div id="toast"><div></div></div>
+<script src="app.js"></script>
+</body>
+</html>
