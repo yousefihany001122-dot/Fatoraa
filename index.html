@@ -125,6 +125,24 @@
   .hero h2{font-size:23px; margin:6px 0 0; font-weight:800}
   .hero p{margin:0; color:var(--muted); font-size:14px; max-width:300px}
 
+  /* weekly summary card */
+  .sum-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px}
+  .sum-head .sum-titles{min-width:0}
+  .sum-head .sum-titles b{font-size:16px}
+  .sum-total{text-align:left; flex:0 0 auto}
+  .sum-total b{display:block; font-size:20px; font-weight:800; color:var(--brand-dark); white-space:nowrap}
+  .sum-total small{font-size:11.5px; color:var(--muted); font-weight:600}
+  .days{display:flex; flex-direction:column; gap:7px; margin-top:12px}
+  .day{display:flex; align-items:center; gap:9px; font-size:12.5px}
+  .day .dn{flex:0 0 78px; color:#334155; font-weight:700; white-space:nowrap; line-height:1.25}
+  .day .dn i{display:block; font-style:normal; font-size:10.5px; color:#94A3B8; font-weight:500}
+  .day .bar{flex:1; height:7px; border-radius:99px; background:#E8EDF2; overflow:hidden}
+  .day .bar i{display:block; height:100%; border-radius:99px; background:var(--brand)}
+  .day .dv{flex:0 0 auto; color:#0B5A4C; font-weight:700; font-size:12px; white-space:nowrap}
+  .day.today .dn{color:var(--brand-dark)}
+  .day.today .bar{box-shadow:0 0 0 2px rgba(14,124,107,.14)}
+  .chips.sm .chip{padding:7px 13px; font-size:13px}
+
   /* toast */
   #toast{position:fixed; inset-inline:0; bottom:calc(env(safe-area-inset-bottom) + 18px); display:flex; justify-content:center;
          pointer-events:none; z-index:50}
@@ -190,27 +208,29 @@
     <!-- ===== home ===== -->
     <section class="screen" id="s-home" hidden>
       <div class="card">
-        <div class="counter">
-          <div class="ring">
-            <svg width="64" height="64" viewBox="0 0 64 64">
-              <circle cx="32" cy="32" r="27" fill="none" stroke="#E8EDF2" stroke-width="7"></circle>
-              <circle id="ring-fg" cx="32" cy="32" r="27" fill="none" stroke="#0E7C6B" stroke-width="7"
-                      stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"></circle>
-            </svg>
-            <b id="ring-txt">0/5</b>
+        <div class="sum-head">
+          <div class="sum-titles">
+            <b id="sum-title">ملخص الأسبوع</b>
+            <div class="muted" id="sum-range">—</div>
           </div>
-          <div class="txt">
-            <b id="batch-title">لسه مفيش فواتير في الملخص</b>
-            <div class="muted" id="batch-sub">كل 5 فواتير بنجمعهم في ملخص واحد</div>
-            <div class="dots" id="dots"></div>
+          <div class="sum-total">
+            <b id="sum-total">0 ج.م</b>
+            <small id="sum-count">مفيش فواتير</small>
           </div>
         </div>
+        <div class="chips" id="period-chips">
+          <button type="button" class="chip on" data-view="week">الأسبوع</button>
+          <button type="button" class="chip" data-view="day">اليوم</button>
+          <button type="button" class="chip" data-view="month">الشهر</button>
+          <button type="button" class="chip" data-view="all">الكل</button>
+        </div>
+        <div class="days" id="sum-days"></div>
       </div>
 
       <button class="btn primary" id="btn-new" style="padding:20px">
         <span class="big">＋</span> فاتورة جديدة
       </button>
-      <button class="btn ghost" id="btn-summary" hidden>📦 اعمل ملخص الـ5 فواتير</button>
+      <button class="btn ghost" id="btn-summary" hidden>📊 اعرض ملخص الأسبوع</button>
 
       <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
         <b style="font-size:14px">آخر الفواتير</b>
@@ -229,10 +249,12 @@
       <form id="invoice-form" class="card" style="display:flex;flex-direction:column;gap:14px">
         <div class="row2">
           <div class="field"><label for="f-customer">اسم العميل</label>
-            <input id="f-customer" placeholder="اسم العميل" autocomplete="off" required></div>
+            <input id="f-customer" list="customers-list" placeholder="اسم العميل" autocomplete="off" required></div>
           <div class="field"><label for="f-phone">واتساب العميل</label>
             <input id="f-phone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="off" required></div>
         </div>
+        <div class="chips sm" id="customer-chips" hidden></div>
+        <datalist id="customers-list"></datalist>
 
         <div>
           <div class="items-head"><b>مين الباع؟</b></div>
@@ -241,7 +263,7 @@
 
         <div>
           <div class="items-head"><b>الأصناف</b>
-            <button type="button" class="btn ghost sm" id="btn-add-item">＋ زوّد صنف</button></div>
+            <span class="muted" style="font-size:12px">سطر جديد بيفتح لوحده</span></div>
           <div id="items"></div>
         </div>
 
@@ -273,15 +295,14 @@
     <section class="screen" id="s-summary" hidden>
       <div style="display:flex;align-items:center;gap:10px">
         <button class="icon-btn" id="btn-sum-back" aria-label="رجوع">→</button>
-        <b style="font-size:17px">ملخص الـ5 فواتير</b>
+        <b style="font-size:17px" id="sum-screen-title">ملخص الأسبوع</b>
       </div>
       <div class="shot"><img id="summary-img" alt="ملخص الفواتير"></div>
       <div class="stack">
         <button class="btn wa" id="btn-share-sum">📤 ابعت الملخص على واتساب</button>
         <button class="btn ghost" id="btn-dl-sum">⬇ نزّل الصورة</button>
-        <button class="btn ghost" id="btn-reset-batch">ابدأ ملخص جديد</button>
       </div>
-      <p class="hint" id="sum-hint">بعد ما تبعته، العداد بيرجع من الأول.</p>
+      <p class="hint" id="sum-hint">الملخص بيتبعت لرقم الواتساب اللي في الإعدادات.</p>
     </section>
 
     <!-- ===== settings ===== -->
@@ -298,10 +319,10 @@
         <button class="btn primary" id="btn-save-cfg">حفظ</button>
       </div>
       <div class="card stack">
-        <div style="display:flex;align-items:center;justify-content:space-between">
-          <div><b style="font-size:14.5px">الملخص الحالي</b>
-            <div class="muted" id="cfg-batch-txt">0 من 5</div></div>
-          <button class="btn ghost sm" id="btn-cfg-reset">ابدأ ملخص جديد</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div style="min-width:0"><b style="font-size:14.5px">ملخص الأسبوع</b>
+            <div class="muted" id="cfg-week-txt">—</div></div>
+          <button class="btn ghost sm" id="btn-cfg-week">اعرض الملخص</button>
         </div>
       </div>
       <div class="card stack">
@@ -338,7 +359,7 @@
       </div>
       <div class="note">فواتيرك محفوظة على الموبايل وبتتزامن مع السحابة أول ما يبقى فيه نت. خد نسخة احتياطية كل فترة كمان، عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
       <button class="btn danger" id="btn-wipe">مسح كل البيانات</button>
-      <p class="foot">فواتير المعرض · نسخة 1.0</p>
+      <p class="foot">فواتير المعرض · نسخة 1.1</p>
     </section>
 
   </main>
