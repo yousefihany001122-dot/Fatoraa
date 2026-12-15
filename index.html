@@ -133,6 +133,10 @@
   #toast div.show{opacity:1; transform:none}
   .foot{text-align:center; font-size:11.5px; color:#94A3B8; padding-top:4px}
   .err{color:#B91C1C; font-size:13px; font-weight:700; margin:0; text-align:center}
+  .sync-chip{display:flex; align-items:center; justify-content:center; gap:7px; width:100%;
+             border:1px dashed #CBD5E1; background:#fff; color:#64748B; font-family:inherit;
+             font-size:12.5px; font-weight:700; padding:8px 10px; border-radius:11px; cursor:pointer}
+  .sync-chip i{width:7px; height:7px; border-radius:99px; background:#F59E0B; display:inline-block; flex:0 0 auto}
   .note{background:#FFFBEB; border:1px solid #FDE68A; color:#92400E; border-radius:13px; padding:11px 13px; font-size:12.5px}
 
   /* ===== weekly summary ===== */
@@ -255,7 +259,7 @@
       <div class="hero">
         <div class="logo">ف</div>
         <h2>فواتير المعرض</h2>
-        <p>سجّل دخولك عشان تشوف فواتير المحل.</p>
+        <p>فواتيرك على الموبايل. سجّل دخول بس لو عايز مزامنة على السحابة.</p>
       </div>
       <form class="card" id="login-form" style="display:flex;flex-direction:column;gap:14px">
         <div class="field"><label for="login-email">الإيميل</label>
@@ -266,6 +270,7 @@
         <button class="btn primary" type="submit" id="login-submit">دخول</button>
       </form>
       <p class="hint">الحساب بيتعمل من صاحب المعرض. مفيش تسجيل جديد من هنا.</p>
+      <button class="btn ghost" id="btn-guest" type="button">استخدام من غير حساب</button>
       <button class="btn ghost" id="btn-forgot" type="button">نسيت الباسورد؟</button>
       <div class="card stack" id="forgot-box" hidden>
         <b style="font-size:14.5px">استرجاع الباسورد</b>
@@ -355,6 +360,7 @@
 
     <!-- ===== weekly summary (default view) ===== -->
     <section class="screen" id="s-week" hidden>
+      <button class="sync-chip" id="btn-sync-chip" hidden><i></i> مش متزامن · سجل دخول للمزامنة</button>
       <div class="card">
         <div class="week-top">
           <b>ملخص الأسبوع</b>
@@ -548,7 +554,7 @@
       </div>
       <div class="note">فواتيرك محفوظة على الموبايل وبتتزامن مع السحابة أول ما يبقى فيه نت. خد نسخة احتياطية كل فترة كمان، عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
       <button class="btn danger" id="btn-wipe">مسح كل البيانات</button>
-      <p class="foot">فواتير المعرض · نسخة 1.4</p>
+      <p class="foot">فواتير المعرض · نسخة 1.5</p>
     </section>
 
   </main>
