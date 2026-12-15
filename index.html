@@ -56,9 +56,8 @@
   .ring b{position:absolute; inset:0; display:grid; place-items:center; font-size:15px; font-weight:800}
   .counter .txt{min-width:0}
   .counter .txt b{display:block; font-size:15px}
-  .dots{display:flex; gap:5px; margin-top:7px}
-  .dot{width:100%; height:7px; border-radius:99px; background:#E8EDF2}
-  .dot.on{background:var(--brand)}
+  .screen-head{display:flex; align-items:center; gap:10px; padding:2px 0 2px}
+  .screen-head b{font-size:17px; font-weight:800}
 
   /* buttons */
   .btn{appearance:none; border:0; border-radius:14px; padding:15px 18px; font-size:16px; font-weight:800;
@@ -68,6 +67,7 @@
   .btn.primary{background:var(--brand); color:#fff; box-shadow:0 8px 18px rgba(14,124,107,.25)}
   .btn.primary:active{background:var(--brand-dark)}
   .btn.ghost{background:var(--card); color:var(--ink); border:1px solid var(--line)}
+  .btn.outline{background:#fff; color:var(--brand-dark); border:1.5px solid var(--brand)}
   .btn.wa{background:#25D366; color:#0B3D20; box-shadow:0 8px 18px rgba(37,211,102,.28)}
   .btn.danger{background:#FEF2F2; color:var(--danger); border:1px solid #FECACA}
   .btn.sm{padding:10px 14px; font-size:14px; border-radius:11px; width:auto}
@@ -84,8 +84,8 @@
   .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px}
   .items-head{display:flex; align-items:center; justify-content:space-between; margin-top:4px}
   .items-head b{font-size:14px}
-  .item-row{display:flex; flex-direction:column; gap:8px; border:1px solid var(--line); border-radius:14px;
-            padding:10px; margin-bottom:10px; background:#FCFDFD}
+  .item-row{display:flex; flex-direction:column; gap:8px; border:1px solid #E9EFED; border-radius:14px;
+            padding:10px; margin-bottom:10px; background:#F7FAF9}
   .item-row input.name{background:#fff; font-size:15px; text-align:right}
   .item-sub{display:grid; grid-template-columns:1fr 1fr 44px; gap:8px; align-items:end}
   .mini{display:flex; flex-direction:column; gap:4px}
@@ -256,11 +256,11 @@
 
     <!-- ===== login ===== -->
     <section class="screen" id="s-login" hidden>
-      <div class="hero">
-        <div class="logo">ف</div>
-        <h2>فواتير المعرض</h2>
-        <p>فواتيرك على الموبايل. سجّل دخول بس لو عايز مزامنة على السحابة.</p>
+      <div class="screen-head">
+        <button class="icon-btn" id="btn-login-back" aria-label="رجوع">→</button>
+        <b>مزامنة سحابية (اختياري)</b>
       </div>
+      <p class="hint" style="text-align:center;margin:0 0 6px">البرنامج شغال عادي من غير حساب. سجّل دخول بس لو عايز فواتيرك تظهر على موبايل تاني.</p>
       <form class="card" id="login-form" style="display:flex;flex-direction:column;gap:14px">
         <div class="field"><label for="login-email">الإيميل</label>
           <input id="login-email" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" dir="ltr"></div>
@@ -269,9 +269,9 @@
         <p class="err" id="login-error" hidden></p>
         <button class="btn primary" type="submit" id="login-submit">دخول</button>
       </form>
-      <p class="hint">الحساب بيتعمل من صاحب المعرض. مفيش تسجيل جديد من هنا.</p>
-      <button class="btn ghost" id="btn-guest" type="button">استخدام من غير حساب</button>
+      <button class="btn ghost" id="btn-login-skip" type="button">كمّل من غير حساب</button>
       <button class="btn ghost" id="btn-forgot" type="button">نسيت الباسورد؟</button>
+      <p class="hint">الحساب بيتعمل من صاحب المعرض. مفيش تسجيل جديد من هنا.</p>
       <div class="card stack" id="forgot-box" hidden>
         <b style="font-size:14.5px">استرجاع الباسورد</b>
         <p class="muted" style="margin:0">اكتب إيميل الحساب، وهنبعتلك لينك تعمل بيه باسورد جديد.</p>
@@ -324,6 +324,10 @@
 
     <!-- ===== home ===== -->
     <section class="screen" id="s-home" hidden>
+      <div class="screen-head">
+        <button class="icon-btn" id="btn-home-back" aria-label="رجوع">→</button>
+        <b>الفواتير والملخص</b>
+      </div>
       <div class="card">
         <div class="counter">
           <div class="ring">
@@ -332,12 +336,11 @@
               <circle id="ring-fg" cx="32" cy="32" r="27" fill="none" stroke="#0E7C6B" stroke-width="7"
                       stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"></circle>
             </svg>
-            <b id="ring-txt">0/5</b>
+            <b id="ring-txt">0</b>
           </div>
           <div class="txt">
             <b id="batch-title">لسه مفيش فواتير في الملخص</b>
-            <div class="muted" id="batch-sub">كل 5 فواتير بنجمعهم في ملخص واحد</div>
-            <div class="dots" id="dots"></div>
+            <div class="muted" id="batch-sub">الملخص بيلم كل فواتيرك</div>
           </div>
         </div>
       </div>
@@ -346,8 +349,10 @@
         <span class="big">＋</span> فاتورة جديدة
       </button>
       <button class="btn ghost" id="btn-summary" hidden>📦 اعمل ملخص الفواتير</button>
-      <button class="btn ghost" id="btn-home-week">📅 ملخص الأسبوع</button>
-      <button class="btn ghost" id="btn-home-stats">📊 الإحصائيات</button>
+      <div class="row2">
+        <button class="btn ghost" id="btn-home-week">📅 الأسبوع</button>
+        <button class="btn ghost" id="btn-home-stats">📊 الإحصائيات</button>
+      </div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
         <b style="font-size:14px">آخر الفواتير</b>
@@ -360,7 +365,7 @@
 
     <!-- ===== weekly summary (default view) ===== -->
     <section class="screen" id="s-week" hidden>
-      <button class="sync-chip" id="btn-sync-chip" hidden><i></i> مش متزامن · سجل دخول للمزامنة</button>
+      <button class="sync-chip" id="btn-sync-chip" hidden><i></i> مش متزامن · البيانات على الموبايل</button>
       <div class="card">
         <div class="week-top">
           <b>ملخص الأسبوع</b>
@@ -379,16 +384,18 @@
       <button class="btn primary" id="btn-week-new" style="padding:20px">
         <span class="big">＋</span> فاتورة جديدة
       </button>
-      <button class="btn ghost" id="btn-week-all">📋 كل الفواتير والملخص</button>
-      <button class="btn ghost" id="btn-week-stats">📊 الإحصائيات</button>
+      <div class="row2">
+        <button class="btn ghost" id="btn-week-all">📋 الفواتير</button>
+        <button class="btn ghost" id="btn-week-stats">📊 الإحصائيات</button>
+      </div>
       <p class="hint">الأسبوع من السبت للجمعة. الأرقام بتتحسب من الفواتير المحفوظة على الموبايل.</p>
     </section>
 
     <!-- ===== form ===== -->
     <section class="screen" id="s-form" hidden>
-      <div style="display:flex;align-items:center;gap:10px">
+      <div class="screen-head">
         <button class="icon-btn" id="btn-form-back" aria-label="رجوع">→</button>
-        <b style="font-size:17px" id="form-title">فاتورة جديدة</b>
+        <b id="form-title">فاتورة جديدة</b>
       </div>
       <form id="invoice-form" class="card" style="display:flex;flex-direction:column;gap:14px">
         <div class="row2">
@@ -418,9 +425,9 @@
 
     <!-- ===== invoice preview ===== -->
     <section class="screen" id="s-invoice" hidden>
-      <div style="display:flex;align-items:center;gap:10px">
+      <div class="screen-head">
         <button class="icon-btn" id="btn-inv-back" aria-label="رجوع">→</button>
-        <b style="font-size:17px">الفاتورة جاهزة</b>
+        <b>الفاتورة جاهزة</b>
       </div>
       <div class="shot"><img id="invoice-img" alt="الفاتورة"></div>
       <div class="stack">
@@ -436,16 +443,16 @@
 
     <!-- ===== summary preview ===== -->
     <section class="screen" id="s-summary" hidden>
-      <div style="display:flex;align-items:center;gap:10px">
+      <div class="screen-head">
         <button class="icon-btn" id="btn-sum-back" aria-label="رجوع">→</button>
-        <b style="font-size:17px" id="sum-title">ملخص الفواتير</b>
+        <b id="sum-title">ملخص الفواتير</b>
       </div>
       <div class="shot"><img id="summary-img" alt="ملخص الفواتير"></div>
       <div class="stack">
         <button class="btn wa" id="btn-share-sum">📤 ابعت على واتساب</button>
         <div class="row2">
           <button class="btn ghost" id="btn-dl-sum">⬇ صورة</button>
-          <button class="btn ghost" id="btn-pdf">📄 PDF</button>
+          <button class="btn ghost" id="btn-pdf">⬇ PDF</button>
         </div>
         <button class="btn ghost" id="btn-reset-batch">ابدأ ملخص جديد</button>
       </div>
@@ -456,9 +463,9 @@
 
     <!-- ===== printable summary ===== -->
     <section class="screen" id="s-print" hidden>
-      <div class="no-print" style="display:flex;align-items:center;gap:10px">
+      <div class="screen-head no-print">
         <button class="icon-btn" id="btn-print-back" aria-label="رجوع">→</button>
-        <b style="font-size:17px">ملخص للطباعة</b>
+        <b>ملخص للطباعة</b>
       </div>
       <button class="btn primary no-print" id="btn-print-go">🖨 اطبع / احفظ PDF</button>
       <p class="hint no-print">من نافذة الطباعة اختار "حفظ كـ PDF" أو "Save as PDF".</p>
@@ -467,9 +474,9 @@
 
     <!-- ===== stats ===== -->
     <section class="screen" id="s-stats" hidden>
-      <div style="display:flex;align-items:center;gap:10px">
+      <div class="screen-head">
         <button class="icon-btn" id="btn-stats-back" aria-label="رجوع">→</button>
-        <b style="font-size:17px">الإحصائيات</b>
+        <b>الإحصائيات</b>
       </div>
       <div class="st-tabs" id="st-tabs">
         <button class="chip" data-p="day">اليوم</button>
@@ -502,9 +509,9 @@
 
     <!-- ===== settings ===== -->
     <section class="screen" id="s-settings" hidden>
-      <div style="display:flex;align-items:center;gap:10px">
+      <div class="screen-head">
         <button class="icon-btn" id="btn-set-back" aria-label="رجوع">→</button>
-        <b style="font-size:17px">الإعدادات</b>
+        <b>الإعدادات</b>
       </div>
       <div class="card stack">
         <div class="field"><label for="cfg-shop">اسم المحل</label><input id="cfg-shop"></div>
@@ -531,11 +538,12 @@
             <b style="font-size:14.5px">الحساب</b>
             <div class="muted" id="account-line">—</div>
           </div>
-          <button class="btn ghost sm" id="btn-logout">تسجيل خروج</button>
+          <button class="btn ghost sm" id="btn-logout" hidden>تسجيل خروج</button>
         </div>
+        <button class="btn ghost sm" id="btn-login-open" style="margin-top:12px;width:100%">مزامنة سحابية (اختياري)</button>
       </div>
 
-      <div class="card">
+      <div class="card" id="card-sync" hidden>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
           <div style="min-width:0">
             <b style="font-size:14.5px">المزامنة</b>
@@ -548,13 +556,13 @@
       <div class="card stack">
         <b style="font-size:14.5px">نسخة احتياطية</b>
         <p class="muted" style="margin:0">نزّل ملف فيه كل الفواتير، وترجعه في أي وقت.</p>
-        <button class="btn ghost" id="btn-backup">💾 نسخة احتياطية</button>
+        <button class="btn ghost" id="btn-backup">نسخة احتياطية</button>
         <button class="btn ghost" id="btn-restore">📥 استرجاع نسخة</button>
         <input type="file" id="restore-file" accept="application/json,.json" hidden>
       </div>
-      <div class="note">فواتيرك محفوظة على الموبايل وبتتزامن مع السحابة أول ما يبقى فيه نت. خد نسخة احتياطية كل فترة كمان، عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
+      <div class="note">فواتيرك محفوظة على الموبايل، والبرنامج شغال من غير حساب. المزامنة السحابية اختيارية. خد نسخة احتياطية كل فترة كمان، عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
       <button class="btn danger" id="btn-wipe">مسح كل البيانات</button>
-      <p class="foot">فواتير المعرض · نسخة 1.5</p>
+      <p class="foot">فواتير المعرض · نسخة 1.6</p>
     </section>
 
   </main>
