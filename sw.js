@@ -1,5 +1,5 @@
 /* فواتيري — service worker */
-var CACHE = 'fawatery-v14';
+var CACHE = 'fawatery-v16';
 var ASSETS = ['./', './index.html', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
