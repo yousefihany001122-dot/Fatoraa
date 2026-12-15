@@ -1856,7 +1856,11 @@ var appStarted = false;
 
 function bootApp() {
   if (!S.shop) { show('setup'); }
-  else { renderHome(); weekOffset = 0; renderWeek(); openForm(); }
+  else {
+    try { renderHome(); } catch (e) {}
+    try { weekOffset = 0; renderWeek(); } catch (e) {}
+    try { openForm(); } catch (e) { show('form'); }
+  }
   if (!appStarted) { appStarted = true; startSync(); }
 }
 
@@ -2095,16 +2099,32 @@ function registerSW() {
   window.addEventListener('load', go);
 }
 
+/* لو أي حاجة رمت غلط (كاش نص/نص مثلاً) لازم تفضل شاشة واحدة شغالة */
+function failSafe() {
+  try {
+    SCREENS.forEach(function (n) {
+      var el = document.getElementById('s-' + n);
+      if (el) el.hidden = true;
+    });
+    var target = (S && S.shop) ? 's-form' : 's-setup';
+    var t = document.getElementById(target);
+    if (t) t.hidden = false;
+    var tb = document.getElementById('topbar');
+    if (tb) tb.hidden = (target === 's-setup');
+    currentScreen = (target === 's-setup') ? 'setup' : 'form';
+  } catch (e) {}
+}
+
 function init() {
-  wire();
+  try { wire(); } catch (e) { failSafe(); }
   askPersistentStorage();
   var hadLocal = false;
   try { hadLocal = !!localStorage.getItem(KEY); } catch (e) {}
 
   /* الفتح مش مستني أي حاجة: البرنامج بيفتح على طول من غير حساب */
-  bootApp();
-  registerSW();
-  idbRestore(hadLocal);
+  try { bootApp(); } catch (e) { failSafe(); }
+  try { registerSW(); } catch (e) {}
+  try { idbRestore(hadLocal); } catch (e) {}
 }
 
 /* استرجاع IndexedDB في الخلفية، بسقف 2.5 ثانية — عمره ما يعطّل فتح البرنامج */
@@ -2124,6 +2144,14 @@ function idbRestore(hadLocal) {
   idbGet('state').then(function (v) { clearTimeout(t); apply(v); })
     .catch(function () { clearTimeout(t); settled = true; });
 }
+
+window.addEventListener('error', function () {
+  var any = SCREENS.some(function (n) {
+    var el = document.getElementById('s-' + n);
+    return el && !el.hidden;
+  });
+  if (!any) failSafe();
+});
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();
