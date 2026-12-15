@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>فواتير المعرض</title>
-<meta name="theme-color" content="#0E7C6B">
+<meta name="theme-color" content="#0B1220">
 <meta name="description" content="تطبيق فواتير بسيط: اعمل فاتورة صورة وابعتاها واتساب">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -15,9 +15,9 @@
 <meta name="apple-mobile-web-app-title" content="فواتير المعرض">
 <style>
   :root{
-    --brand:#0E7C6B; --brand-dark:#0A5E51; --brand-soft:#E6F4F1;
-    --ink:#0F172A; --muted:#64748B; --line:#E2E8F0;
-    --bg:#F4F6F8; --card:#FFFFFF; --warn:#B45309; --danger:#B91C1C;
+    --brand:#1D4ED8; --brand-dark:#16308F; --brand-soft:#ECEFFE;
+    --ink:#0B1220; --muted:#5B6478; --line:#E3E6EF;
+    --bg:#F4F5FA; --card:#FFFFFF; --warn:#B45309; --danger:#B91C1C;
     --radius:18px; --shadow:0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.06);
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
@@ -56,8 +56,8 @@
   .ring b{position:absolute; inset:0; display:grid; place-items:center; font-size:15px; font-weight:800}
   .counter .txt{min-width:0}
   .counter .txt b{display:block; font-size:15px}
-  .screen-head{display:flex; align-items:center; gap:10px; padding:2px 0 2px}
-  .screen-head b{font-size:17px; font-weight:800}
+  .screen-head{display:flex; align-items:center; gap:10px; padding:2px 0 2px; flex-wrap:nowrap}
+  .screen-head b{font-size:17px; font-weight:800; flex:1; min-width:0; text-align:center}
 
   /* buttons */
   .btn{appearance:none; border:0; border-radius:14px; padding:15px 18px; font-size:16px; font-weight:800;
@@ -97,9 +97,38 @@
   .chip{border:1.5px solid var(--line); background:#F8FAFC; color:#334155; font-family:inherit;
         font-size:14.5px; font-weight:700; padding:9px 17px; border-radius:99px; cursor:pointer}
   .chip.on{background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 4px 12px rgba(14,124,107,.22)}
+  .pts-box{background:var(--bg); border-radius:14px; padding:12px 14px; display:flex; flex-direction:column; gap:7px}
+  .pts-top{display:flex; align-items:center; justify-content:space-between; font-size:13.5px; color:var(--muted)}
+  .pts-top b{color:var(--ink); font-size:14px; font-variant-numeric:tabular-nums}
+  .pts-bar{height:8px; border-radius:99px; background:#E3E6EF; overflow:hidden}
+  .pts-bar i{display:block; height:100%; width:0%; border-radius:99px; background:linear-gradient(90deg,#1D4ED8,#16308F); transition:width .35s}
+  .pts-sub{font-size:12px; color:var(--muted)}
+  .pts-box.hit{background:#FEF3C7}
+  .pts-box.hit .pts-bar i{background:linear-gradient(90deg,#D97706,#B45309)}
+  .st-hero-top{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  .st-delta{font-size:12px; font-weight:700; padding:3px 9px; border-radius:99px; background:rgba(255,255,255,.16)}
+  .st-delta.up{background:rgba(16,185,129,.28)}
+  .st-delta.down{background:rgba(248,113,113,.26)}
+  .cust-list{display:flex; flex-direction:column}
+  .cust-row{display:flex; flex-direction:column; gap:8px; padding:13px 0; border-bottom:1px solid var(--line)}
+  .cust-row:last-child{border-bottom:0; padding-bottom:2px}
+  .cust-row:first-child{padding-top:2px}
+  .cust-top{display:flex; align-items:baseline; justify-content:space-between; gap:10px}
+  .cust-name{font-weight:800; font-size:15px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .cust-pts{font-size:13.5px; color:var(--muted); font-variant-numeric:tabular-nums; flex:0 0 auto}
+  .cust-pts b{color:var(--ink); font-size:14.5px}
+  .cust-row.hit .cust-pts b{color:#B45309}
+  .cust-meta{display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; color:var(--muted)}
+  .cust-reset{border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:10px; padding:4px 10px; font-size:12px; font-family:inherit; cursor:pointer}
+  .cust-badge{display:inline-block; background:#FEF3C7; color:#92400E; border-radius:99px; padding:2px 8px; font-size:11.5px; font-weight:700; margin-inline-start:6px}
+  .period-bar{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:2px}
+  .period-bar .chip{width:100%; text-align:center; padding:9px 4px; font-size:13.5px}
+  .total-box{display:flex; flex-direction:column; gap:6px; background:var(--bg); border-radius:14px; padding:10px 12px}
+  .tb-row{display:flex; align-items:center; justify-content:space-between; font-size:14px; color:var(--muted)}
+  .tb-row b{color:var(--ink); font-weight:700}
   .total-bar{display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-radius:14px;
              background:var(--brand-soft); font-weight:800}
-  .total-bar span{font-size:14px; color:#0B5A4C}
+  .total-bar span{font-size:14px; color:#3B4761}
   .total-bar b{font-size:22px; color:var(--brand-dark)}
 
   /* invoice list */
@@ -182,14 +211,14 @@
 
   /* ===== password recovery ===== */
   .msg{font-size:13px; font-weight:700; margin:0; padding:11px 13px; border-radius:12px; text-align:center}
-  .msg.ok{background:#E6F4F1; color:#0B5A4C; border:1px solid #BFE3DA}
+  .msg.ok{background:#ECEFFE; color:#16308F; border:1px solid #C7D2FE}
   .msg.bad{background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA}
 
   /* ===== stats ===== */
   .st-tabs{display:flex; gap:5px; padding:2px 0 4px}
   .st-tabs .chip{flex:1 1 0; min-width:0; padding:8px 2px; font-size:12.5px; white-space:nowrap;
                  text-align:center; overflow:hidden}
-  .st-hero{background:linear-gradient(135deg,#0E7C6B,#0A5E51); border-radius:16px; padding:16px 18px; color:#fff}
+  .st-hero{background:linear-gradient(135deg,#1D4ED8,#16308F); border-radius:16px; padding:16px 18px; color:#fff}
   .st-hero span{display:block; font-size:12.5px; opacity:.85; font-weight:600}
   .st-hero b{display:block; font-size:29px; font-weight:800; line-height:1.25; margin-top:2px}
   .st-hero small{display:block; font-size:12px; opacity:.8; margin-top:2px}
@@ -198,9 +227,9 @@
   .st-box span{display:block; font-size:11.5px; color:var(--muted); font-weight:700}
   .st-box b{display:block; font-size:16px; font-weight:800; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .chart{display:flex; align-items:flex-end; gap:5px; height:110px; margin-top:10px}
-  .chart .bar{flex:1; background:#CFE7E2; border-radius:7px 7px 3px 3px; min-height:4px; position:relative}
+  .chart .bar{flex:1; background:#D7DEF6; border-radius:7px 7px 3px 3px; min-height:4px; position:relative}
   .chart .bar.on{background:var(--brand)}
-  .chart .bar.zero{background:#EDF2F1}
+  .chart .bar.zero{background:#EDEFF5}
   .chart-x{display:flex; gap:5px; margin-top:6px}
   .chart-x span{flex:1; text-align:center; font-size:10px; color:var(--muted); font-weight:700;
                 white-space:nowrap; overflow:hidden}
@@ -212,7 +241,7 @@
   .top-row .tv{font-weight:800; color:var(--brand-dark); white-space:nowrap; font-size:12.5px}
 
   /* ===== printable summary ===== */
-  .pr-head{background:linear-gradient(135deg,#0E7C6B,#0A5E51); color:#fff; border-radius:16px; padding:18px; text-align:center; margin-bottom:14px}
+  .pr-head{background:linear-gradient(135deg,#1D4ED8,#16308F); color:#fff; border-radius:16px; padding:18px; text-align:center; margin-bottom:14px}
   .pr-head b{display:block; font-size:20px; font-weight:800}
   .pr-head span{display:block; font-size:13px; opacity:.9; margin-top:2px}
   .pr-head small{display:block; font-size:12.5px; opacity:.85; margin-top:4px}
@@ -229,7 +258,7 @@
   .pr-tbl .c{font-weight:700; width:32%}
   .pr-tbl .i{color:var(--muted); font-size:12px}
   .pr-tbl .a{text-align:left; font-weight:800; white-space:nowrap; width:26%}
-  .pr-grand{display:flex; justify-content:space-between; align-items:center; background:#E6F4F1;
+  .pr-grand{display:flex; justify-content:space-between; align-items:center; background:#ECEFFE;
             border-radius:14px; padding:14px 16px; font-weight:800}
   .pr-grand b{font-size:20px; color:var(--brand-dark)}
   #print-root{padding-bottom:16px}
@@ -240,6 +269,24 @@
     .pr-head{border-radius:0}
     .pr-week, .pr-grand{break-inside:avoid; page-break-inside:avoid}
   }
+
+  /* ---- 2.0 design pass: crisp cards, quiet shadows, aligned numbers ---- */
+  .card{box-shadow:0 1px 2px rgba(11,18,32,.04); border:1px solid var(--line)}
+  .st-box{box-shadow:0 1px 2px rgba(11,18,32,.04); border:1px solid var(--line); border-radius:16px; background:var(--card)}
+  .btn{border-radius:14px; font-weight:700}
+  .btn.primary{box-shadow:none}
+  .btn.primary:active{transform:translateY(1px)}
+  .icon-btn{border-radius:12px; background:var(--card)}
+  .chip{border:1px solid var(--line); background:var(--card); border-radius:99px; font-weight:600}
+  .chip.on{background:var(--brand); border-color:var(--brand); color:#fff}
+  .total-bar{background:#fff; border:1px solid var(--line); border-radius:14px}
+  .total-bar b, .st-box b, .st-hero b, #st-total, .cust-pts, .tv, .tb-row b, .top-row .tv{font-variant-numeric:tabular-nums}
+  .screen-head b{letter-spacing:-.2px}
+  .hint{font-size:12.5px; line-height:1.7}
+  .st-grid{gap:10px}
+  .st-tabs .chip{padding:8px 14px}
+  .field label{font-size:12.5px; font-weight:700; color:var(--muted)}
+  input, select, textarea{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -253,53 +300,6 @@
   </div>
 
   <main style="display:flex;flex-direction:column;flex:1">
-
-    <!-- ===== login ===== -->
-    <section class="screen" id="s-login" hidden>
-      <div class="screen-head">
-        <button class="icon-btn" id="btn-login-back" aria-label="رجوع">→</button>
-        <b>مزامنة سحابية (اختياري)</b>
-      </div>
-      <p class="hint" style="text-align:center;margin:0 0 6px">البرنامج شغال عادي من غير حساب. سجّل دخول بس لو عايز فواتيرك تظهر على موبايل تاني.</p>
-      <form class="card" id="login-form" style="display:flex;flex-direction:column;gap:14px">
-        <div class="field"><label for="login-email">الإيميل</label>
-          <input id="login-email" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" dir="ltr"></div>
-        <div class="field"><label for="login-password">الباسورد</label>
-          <input id="login-password" type="password" autocomplete="current-password" placeholder="••••••••" dir="ltr"></div>
-        <p class="err" id="login-error" hidden></p>
-        <button class="btn primary" type="submit" id="login-submit">دخول</button>
-      </form>
-      <button class="btn ghost" id="btn-login-skip" type="button">كمّل من غير حساب</button>
-      <button class="btn ghost" id="btn-forgot" type="button">نسيت الباسورد؟</button>
-      <p class="hint">الحساب بيتعمل من صاحب المعرض. مفيش تسجيل جديد من هنا.</p>
-      <div class="card stack" id="forgot-box" hidden>
-        <b style="font-size:14.5px">استرجاع الباسورد</b>
-        <p class="muted" style="margin:0">اكتب إيميل الحساب، وهنبعتلك لينك تعمل بيه باسورد جديد.</p>
-        <div class="field"><label for="forgot-email">الإيميل</label>
-          <input id="forgot-email" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" dir="ltr"></div>
-        <p class="msg" id="forgot-msg" hidden></p>
-        <button class="btn primary" type="button" id="btn-forgot-send">ابعت لينك الاسترجاع</button>
-        <button class="btn ghost sm" type="button" id="btn-forgot-cancel">إلغاء</button>
-      </div>
-    </section>
-
-    <!-- ===== new password (from a recovery link) ===== -->
-    <section class="screen" id="s-reset" hidden>
-      <div class="hero">
-        <div class="logo">ف</div>
-        <h2>باسورد جديد</h2>
-        <p>اكتب الباسورد الجديد مرتين، وبعدها هتدخل على طول.</p>
-      </div>
-      <form class="card" id="reset-form" style="display:flex;flex-direction:column;gap:14px">
-        <div class="field"><label for="reset-pw">الباسورد الجديد</label>
-          <input id="reset-pw" type="password" autocomplete="new-password" placeholder="••••••••" dir="ltr"></div>
-        <div class="field"><label for="reset-pw2">تأكيد الباسورد</label>
-          <input id="reset-pw2" type="password" autocomplete="new-password" placeholder="••••••••" dir="ltr"></div>
-        <p class="msg bad" id="reset-error" hidden></p>
-        <button class="btn primary" type="submit" id="reset-submit">احفظ الباسورد الجديد</button>
-      </form>
-      <p class="hint">الباسورد لازم 6 حروف أو أرقام على الأقل. لو اللينك انتهت صلاحيته، اطلب لينك جديد من "نسيت الباسورد؟".</p>
-    </section>
 
     <!-- ===== setup ===== -->
     <section class="screen" id="s-setup" hidden>
@@ -333,7 +333,7 @@
           <div class="ring">
             <svg width="64" height="64" viewBox="0 0 64 64">
               <circle cx="32" cy="32" r="27" fill="none" stroke="#E8EDF2" stroke-width="7"></circle>
-              <circle id="ring-fg" cx="32" cy="32" r="27" fill="none" stroke="#0E7C6B" stroke-width="7"
+              <circle id="ring-fg" cx="32" cy="32" r="27" fill="none" stroke="#1D4ED8" stroke-width="7"
                       stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6"></circle>
             </svg>
             <b id="ring-txt">0</b>
@@ -348,10 +348,10 @@
       <button class="btn primary" id="btn-new" style="padding:20px">
         <span class="big">＋</span> فاتورة جديدة
       </button>
-      <button class="btn ghost" id="btn-summary" hidden>📦 اعمل ملخص الفواتير</button>
+      <button class="btn ghost" id="btn-summary" hidden>اعمل ملخص الفواتير</button>
       <div class="row2">
-        <button class="btn ghost" id="btn-home-week">📅 الأسبوع</button>
-        <button class="btn ghost" id="btn-home-stats">📊 الإحصائيات</button>
+        <button class="btn ghost" id="btn-home-week">الأسبوع</button>
+        <button class="btn ghost" id="btn-home-stats">الإحصائيات</button>
       </div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
@@ -365,7 +365,6 @@
 
     <!-- ===== weekly summary (default view) ===== -->
     <section class="screen" id="s-week" hidden>
-      <button class="sync-chip" id="btn-sync-chip" hidden><i></i> مش متزامن · البيانات على الموبايل</button>
       <div class="card">
         <div class="week-top">
           <b>ملخص الأسبوع</b>
@@ -385,8 +384,8 @@
         <span class="big">＋</span> فاتورة جديدة
       </button>
       <div class="row2">
-        <button class="btn ghost" id="btn-week-all">📋 الفواتير</button>
-        <button class="btn ghost" id="btn-week-stats">📊 الإحصائيات</button>
+        <button class="btn ghost" id="btn-week-all">الفواتير</button>
+        <button class="btn ghost" id="btn-week-stats">الإحصائيات</button>
       </div>
       <p class="hint">الأسبوع من السبت للجمعة. الأرقام بتتحسب من الفواتير المحفوظة على الموبايل.</p>
     </section>
@@ -398,12 +397,15 @@
         <b id="form-title">فاتورة جديدة</b>
       </div>
       <form id="invoice-form" class="card" style="display:flex;flex-direction:column;gap:14px">
-        <div class="row2">
-          <div class="field"><label for="f-customer">اسم العميل</label>
-            <input id="f-customer" placeholder="اسم العميل" autocomplete="off" autocapitalize="off" required>
-            <div class="ac-panel" id="cust-ac" hidden></div></div>
-          <div class="field"><label for="f-phone">واتساب العميل</label>
-            <input id="f-phone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="off" required></div>
+        <div class="field"><label for="f-customer">اسم العميل</label>
+          <input id="f-customer" placeholder="اسم العميل" autocomplete="off" autocapitalize="off" required>
+          <div class="ac-panel" id="cust-ac" hidden></div></div>
+        <div class="field"><label for="f-phone">واتساب العميل</label>
+          <input id="f-phone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="off" required></div>
+        <div class="pts-box" id="f-pts" hidden>
+          <div class="pts-top"><span id="f-pts-name">نقط العميل</span><b id="f-pts-val">0 / 500</b></div>
+          <div class="pts-bar"><i id="f-pts-bar"></i></div>
+          <div class="pts-sub" id="f-pts-sub"></div>
         </div>
 
         <div>
@@ -417,10 +419,26 @@
           <div id="items"></div>
         </div>
 
-        <div class="total-bar"><span>الإجمالي</span><b id="f-total">0 ج.م</b></div>
+        <div class="field"><label for="f-mfg">مصنعية (اختياري)</label>
+          <input id="f-mfg" inputmode="decimal" placeholder="سيبها فاضية لو مفيش مصنعية"></div>
+        <div class="total-box">
+          <div class="tb-row"><span>إجمالي البضاعة</span><b id="f-sub">0 ج.م</b></div>
+          <div class="tb-row" id="f-mfg-row" hidden><span>المصنعية</span><b id="f-mfg-out">0 ج.م</b></div>
+          <div class="total-bar"><span>الإجمالي المطلوب</span><b id="f-total">0 ج.م</b></div>
+        </div>
         <button class="btn primary" type="submit" id="form-submit">اعمل الفاتورة</button>
       </form>
       <p class="hint">السعر والكمية أرقام بس. الإجمالي بيتحسب لوحده.</p>
+      <div class="period-bar" id="period-bar">
+        <button class="chip" type="button" data-p="day">اليوم</button>
+        <button class="chip" type="button" data-p="week">الأسبوع</button>
+        <button class="chip" type="button" data-p="month">الشهر</button>
+        <button class="chip" type="button" data-p="year">السنة</button>
+      </div>
+      <div class="row2">
+        <button class="btn ghost sm" type="button" id="btn-form-week">الأسبوع بالتفصيل</button>
+        <button class="btn ghost sm" type="button" id="btn-form-cust">العملاء والنقط</button>
+      </div>
     </section>
 
     <!-- ===== invoice preview ===== -->
@@ -431,10 +449,10 @@
       </div>
       <div class="shot"><img id="invoice-img" alt="الفاتورة"></div>
       <div class="stack">
-        <button class="btn wa" id="btn-share-inv">📤 ابعتها على واتساب</button>
+        <button class="btn wa" id="btn-share-inv">ابعتها على واتساب</button>
         <div class="row2">
-          <button class="btn ghost" id="btn-edit-inv">✏️ عدّل الفاتورة</button>
-          <button class="btn danger" id="btn-del-inv">🗑 امسح الفاتورة</button>
+          <button class="btn ghost" id="btn-edit-inv">️ عدّل الفاتورة</button>
+          <button class="btn danger" id="btn-del-inv">امسح الفاتورة</button>
         </div>
         <button class="btn ghost" id="btn-dl-inv">⬇ نزّل الصورة</button>
       </div>
@@ -449,7 +467,7 @@
       </div>
       <div class="shot"><img id="summary-img" alt="ملخص الفواتير"></div>
       <div class="stack">
-        <button class="btn wa" id="btn-share-sum">📤 ابعت على واتساب</button>
+        <button class="btn wa" id="btn-share-sum">ابعت على واتساب</button>
         <div class="row2">
           <button class="btn ghost" id="btn-dl-sum">⬇ صورة</button>
           <button class="btn ghost" id="btn-pdf">⬇ PDF</button>
@@ -486,9 +504,10 @@
         <button class="chip" data-p="all">الكل</button>
       </div>
       <div class="st-hero">
-        <span id="st-label">مبيعات اليوم</span>
+        <div class="st-hero-top"><span id="st-label">مبيعات اليوم</span><span class="st-delta" id="st-delta" hidden></span></div>
         <b id="st-total">0 ج.م</b>
         <small id="st-sub"></small>
+        <small id="st-split"></small>
       </div>
       <div class="st-grid">
         <div class="st-box"><span>عدد الفواتير</span><b id="st-count">0</b></div>
@@ -503,8 +522,22 @@
       <div class="card" id="st-tops-card">
         <b style="font-size:14.5px">أكتر اللي اتباع</b>
         <div class="tops" id="st-tops"></div>
+      <button class="btn ghost no-print" id="btn-st-print" style="margin-top:10px">🖨 اطبع الفترة دي</button>
       </div>
       <p class="hint" id="st-empty" hidden>مفيش فواتير في الفترة دي.</p>
+    </section>
+
+    <!-- ===== customers ===== -->
+    <section class="screen" id="s-cust" hidden>
+      <div class="screen-head">
+        <button class="icon-btn" id="btn-cust-back" aria-label="رجوع">→</button>
+        <b>العملاء والنقط</b>
+      </div>
+      <div class="card" id="cust-card">
+        <div class="cust-list" id="cust-list"></div>
+      </div>
+      <p class="hint" id="cust-empty" hidden>لسه مفيش عملاء. أول فاتورة بتضيف العميل هنا لوحده.</p>
+      <p class="hint">5 نقط لكل 100 ج.م. لما العميل يوصل 500 نقطة بيظهر تنبيه إنه يستاهل مكافأة، وبعد ما تصرفها اضغط "صفّر النقط".</p>
     </section>
 
     <!-- ===== settings ===== -->
@@ -532,37 +565,16 @@
         <p class="muted" style="margin:0">لو مش مثبّت: من قائمة المتصفح (الثلاث نقط) اختار "تثبيت التطبيق" أو "إضافة للشاشة الرئيسية".</p>
         <button class="btn ghost sm" id="btn-install" hidden>ثبّت التطبيق</button>
       </div>
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-          <div style="min-width:0">
-            <b style="font-size:14.5px">الحساب</b>
-            <div class="muted" id="account-line">—</div>
-          </div>
-          <button class="btn ghost sm" id="btn-logout" hidden>تسجيل خروج</button>
-        </div>
-        <button class="btn ghost sm" id="btn-login-open" style="margin-top:12px;width:100%">مزامنة سحابية (اختياري)</button>
-      </div>
-
-      <div class="card" id="card-sync" hidden>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-          <div style="min-width:0">
-            <b style="font-size:14.5px">المزامنة</b>
-            <div class="muted" id="sync-line">لسه مزامناش</div>
-          </div>
-          <button class="btn ghost sm" id="btn-sync">🔄 زامن دلوقتي</button>
-        </div>
-      </div>
-
       <div class="card stack">
         <b style="font-size:14.5px">نسخة احتياطية</b>
         <p class="muted" style="margin:0">نزّل ملف فيه كل الفواتير، وترجعه في أي وقت.</p>
         <button class="btn ghost" id="btn-backup">نسخة احتياطية</button>
-        <button class="btn ghost" id="btn-restore">📥 استرجاع نسخة</button>
+        <button class="btn ghost" id="btn-restore">استرجاع نسخة</button>
         <input type="file" id="restore-file" accept="application/json,.json" hidden>
       </div>
-      <div class="note">فواتيرك محفوظة على الموبايل، والبرنامج شغال من غير حساب. المزامنة السحابية اختيارية. خد نسخة احتياطية كل فترة كمان، عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
+      <div class="note">كل حاجة محفوظة على الموبايل ده، ومفيش حسابات ولا إنترنت. خد نسخة احتياطية كل فترة عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
       <button class="btn danger" id="btn-wipe">مسح كل البيانات</button>
-      <p class="foot">فواتير المعرض · نسخة 1.6</p>
+      <p class="foot">فواتير المعرض · نسخة 2.0</p>
     </section>
 
   </main>
