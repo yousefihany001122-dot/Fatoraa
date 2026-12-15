@@ -206,6 +206,36 @@
              font-style:normal; font-size:11px; font-weight:800; display:grid; place-items:center; flex:0 0 auto}
   .top-row .tn{flex:1; min-width:0; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .top-row .tv{font-weight:800; color:var(--brand-dark); white-space:nowrap; font-size:12.5px}
+
+  /* ===== printable summary ===== */
+  .pr-head{background:linear-gradient(135deg,#0E7C6B,#0A5E51); color:#fff; border-radius:16px; padding:18px; text-align:center; margin-bottom:14px}
+  .pr-head b{display:block; font-size:20px; font-weight:800}
+  .pr-head span{display:block; font-size:13px; opacity:.9; margin-top:2px}
+  .pr-head small{display:block; font-size:12.5px; opacity:.85; margin-top:4px}
+  .pr-week{border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:12px; background:#fff}
+  .pr-wk{display:flex; align-items:center; gap:8px; justify-content:space-between;
+         border-bottom:1px solid var(--line); padding-bottom:8px; margin-bottom:6px}
+  .pr-wk b{font-size:14px; font-weight:800}
+  .pr-wk span{font-size:12px; color:var(--muted); font-weight:700}
+  .pr-wk .pr-amt{color:var(--brand-dark); font-size:15px; font-weight:800}
+  .pr-top{font-size:11.5px; color:var(--muted); font-weight:600; margin-bottom:6px}
+  .pr-tbl{width:100%; border-collapse:collapse}
+  .pr-tbl td{padding:7px 2px; border-bottom:1px solid #F1F5F4; font-size:13px; vertical-align:top}
+  .pr-tbl tr:last-child td{border-bottom:0}
+  .pr-tbl .c{font-weight:700; width:32%}
+  .pr-tbl .i{color:var(--muted); font-size:12px}
+  .pr-tbl .a{text-align:left; font-weight:800; white-space:nowrap; width:26%}
+  .pr-grand{display:flex; justify-content:space-between; align-items:center; background:#E6F4F1;
+            border-radius:14px; padding:14px 16px; font-weight:800}
+  .pr-grand b{font-size:20px; color:var(--brand-dark)}
+  #print-root{padding-bottom:16px}
+  @media print{
+    body{background:#fff}
+    .app{padding:0; max-width:none}
+    #topbar, .no-print{display:none !important}
+    .pr-head{border-radius:0}
+    .pr-week, .pr-grand{break-inside:avoid; page-break-inside:avoid}
+  }
 </style>
 </head>
 <body>
@@ -310,7 +340,7 @@
       <button class="btn primary" id="btn-new" style="padding:20px">
         <span class="big">＋</span> فاتورة جديدة
       </button>
-      <button class="btn ghost" id="btn-summary" hidden>📦 اعمل ملخص الـ5 فواتير</button>
+      <button class="btn ghost" id="btn-summary" hidden>📦 اعمل ملخص الفواتير</button>
       <button class="btn ghost" id="btn-home-week">📅 ملخص الأسبوع</button>
       <button class="btn ghost" id="btn-home-stats">📊 الإحصائيات</button>
 
@@ -402,17 +432,32 @@
     <section class="screen" id="s-summary" hidden>
       <div style="display:flex;align-items:center;gap:10px">
         <button class="icon-btn" id="btn-sum-back" aria-label="رجوع">→</button>
-        <b style="font-size:17px">ملخص الـ5 فواتير</b>
+        <b style="font-size:17px" id="sum-title">ملخص الفواتير</b>
       </div>
       <div class="shot"><img id="summary-img" alt="ملخص الفواتير"></div>
       <div class="stack">
-        <button class="btn wa" id="btn-share-sum">📤 ابعت الملخص على واتساب</button>
-        <button class="btn ghost" id="btn-dl-sum">⬇ نزّل الصورة</button>
+        <button class="btn wa" id="btn-share-sum">📤 ابعت على واتساب</button>
+        <div class="row2">
+          <button class="btn ghost" id="btn-dl-sum">⬇ صورة</button>
+          <button class="btn ghost" id="btn-pdf">📄 PDF</button>
+        </div>
         <button class="btn ghost" id="btn-reset-batch">ابدأ ملخص جديد</button>
       </div>
       <p class="hint" id="sum-hint">بعد ما تبعته، العداد بيرجع من الأول.</p>
     </section>
 
+
+
+    <!-- ===== printable summary ===== -->
+    <section class="screen" id="s-print" hidden>
+      <div class="no-print" style="display:flex;align-items:center;gap:10px">
+        <button class="icon-btn" id="btn-print-back" aria-label="رجوع">→</button>
+        <b style="font-size:17px">ملخص للطباعة</b>
+      </div>
+      <button class="btn primary no-print" id="btn-print-go">🖨 اطبع / احفظ PDF</button>
+      <p class="hint no-print">من نافذة الطباعة اختار "حفظ كـ PDF" أو "Save as PDF".</p>
+      <div id="print-root"></div>
+    </section>
 
     <!-- ===== stats ===== -->
     <section class="screen" id="s-stats" hidden>
@@ -465,7 +510,7 @@
       <div class="card stack">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <div><b style="font-size:14.5px">الملخص الحالي</b>
-            <div class="muted" id="cfg-batch-txt">0 من 5</div></div>
+            <div class="muted" id="cfg-batch-txt">فاضي</div></div>
           <button class="btn ghost sm" id="btn-cfg-reset">ابدأ ملخص جديد</button>
         </div>
       </div>
@@ -503,7 +548,7 @@
       </div>
       <div class="note">فواتيرك محفوظة على الموبايل وبتتزامن مع السحابة أول ما يبقى فيه نت. خد نسخة احتياطية كل فترة كمان، عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
       <button class="btn danger" id="btn-wipe">مسح كل البيانات</button>
-      <p class="foot">فواتير المعرض · نسخة 1.3</p>
+      <p class="foot">فواتير المعرض · نسخة 1.4</p>
     </section>
 
   </main>
