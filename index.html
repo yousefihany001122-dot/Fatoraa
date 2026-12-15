@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>فواتير المعرض</title>
 <meta name="theme-color" content="#0B1220">
+<meta name="app-version" content="2.0.1">
 <meta name="description" content="تطبيق فواتير بسيط: اعمل فاتورة صورة وابعتاها واتساب">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest.json?v=2.0.1">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -574,12 +575,41 @@
       </div>
       <div class="note">كل حاجة محفوظة على الموبايل ده، ومفيش حسابات ولا إنترنت. خد نسخة احتياطية كل فترة عشان لو مسحت بيانات المتصفح تبقى في أمان.</div>
       <button class="btn danger" id="btn-wipe">مسح كل البيانات</button>
-      <p class="foot">فواتير المعرض · نسخة 2.0</p>
+      <p class="foot">فواتير المعرض · نسخة 2.0.1</p>
     </section>
 
   </main>
 </div>
 <div id="toast"><div></div></div>
-<script src="app.js"></script>
+<script>
+/* حرس الشاشات: لو الكاش نص/نص أو السكربت وقع، تفضل شاشة واحدة بس ظاهرة */
+(function () {
+  function pick() {
+    var shop = '';
+    try {
+      var raw = localStorage.getItem('fawatery.v1');
+      if (raw) shop = (JSON.parse(raw) || {}).shop || '';
+    } catch (e) {}
+    return shop ? 's-form' : 's-setup';
+  }
+  function rescue() {
+    var list = document.querySelectorAll('.screen');
+    var vis = 0, i;
+    for (i = 0; i < list.length; i++) { if (!list[i].hidden) vis++; }
+    if (vis === 1) return;                       /* سليم */
+    for (i = 0; i < list.length; i++) list[i].hidden = true;
+    var id = pick();
+    var t = document.getElementById(id);
+    if (t) t.hidden = false;
+    var tb = document.getElementById('topbar');
+    if (tb) tb.hidden = (id === 's-setup');
+  }
+  window.addEventListener('error', function () { setTimeout(rescue, 80); });
+  window.addEventListener('unhandledrejection', function () { setTimeout(rescue, 80); });
+  document.addEventListener('DOMContentLoaded', function () { setTimeout(rescue, 1200); });
+  window.addEventListener('load', function () { setTimeout(rescue, 400); });
+})();
+</script>
+<script src="app.js?v=2.0.1"></script>
 </body>
 </html>
