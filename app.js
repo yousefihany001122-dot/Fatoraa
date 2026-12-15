@@ -135,7 +135,9 @@ function apiFetch(path, opts, retried) {
 function forceSignOut() {
   session = null;
   saveSession(null);
-  showLogin();
+  renderSyncStatus();
+  if (appStarted) { toast('الجلسة انتهت. شغال من غير مزامنة دلوقتي'); bootApp(); }
+  else showLogin();
 }
 var current = null;      // الفاتورة المعروضة
 var currentImg = null;   // dataURL للفاتورة
@@ -469,6 +471,8 @@ function renderWeek() {
 
   var next = $('#btn-week-next');
   if (next) next.disabled = weekOffset >= 0;
+  var chip = $('#btn-sync-chip');
+  if (chip) chip.hidden = !!session;
   renderBrand();
 }
 
@@ -1315,6 +1319,7 @@ function queuePush(id) {
 }
 
 function flushQueue() {
+  if (!session) return Promise.resolve(false);
   if (!S.queue.length) return Promise.resolve(true);
   if (!navigator.onLine) { renderSyncStatus(); return Promise.resolve(false); }
   var ids = S.queue.slice();
@@ -1380,7 +1385,11 @@ function mergeRemote(rows) {
 }
 
 function syncNow(manual) {
-  if (!session) return Promise.resolve(false);
+  if (!session) {
+    renderSyncStatus();
+    if (manual) { toast('سجل دخول الأول عشان المزامنة'); showLogin(); }
+    return Promise.resolve(false);
+  }
   if (!navigator.onLine) {
     renderSyncStatus();
     if (manual) toast('مفيش نت دلوقتي، هنزامن أول ما يرجع');
@@ -1426,7 +1435,8 @@ function renderSyncStatus() {
   var el = $('#sync-line');
   if (!el) return;
   var txt;
-  if (!navigator.onLine) txt = 'في انتظار نت';
+  if (!session) txt = 'مش متزامن · البيانات على الموبايل بس';
+  else if (!navigator.onLine) txt = 'في انتظار نت';
   else if (SYNC.syncing) txt = 'بيزامن دلوقتي…';
   else if (SYNC.error) txt = 'تعذرت المزامنة، هنعيد المحاولة';
   else if (S.sync.lastSync) txt = 'آخر مزامنة: ' + timeStr(S.sync.lastSync);
@@ -1460,7 +1470,6 @@ function backupData() {
 }
 
 function restoreData(e) {
-  if (!session) { toast('سجّل دخول الأول'); return; }
   var input = e.target;
   var file = input.files && input.files[0];
   if (!file) return;
@@ -1778,7 +1787,9 @@ function wire() {
     $('#cfg-phone').value = S.phone;
     renderSyncStatus();
     var acc = $('#account-line');
-    if (acc) acc.textContent = sessionEmail() || 'مش مسجل دخول';
+    if (acc) acc.textContent = sessionEmail() || 'شغال من غير حساب';
+    var lo = $('#btn-logout');
+    if (lo) lo.textContent = session ? 'تسجيل خروج' : 'تسجيل دخول';
     $('#cfg-sum-phone').value = S.summaryPhone || '';
     $('#cfg-sellers').value = (S.sellers || []).join('، ');
     $('#cfg-batch-txt').textContent = S.batch ? invoicesWord(S.batch) + ' في الملخص' : 'فاضي';
@@ -1804,6 +1815,13 @@ function wire() {
   });
 
   $('#btn-cfg-reset').addEventListener('click', resetBatch);
+
+  $('#btn-guest').addEventListener('click', function () {
+    bootApp();
+    toast('شغال من غير حساب. البيانات على الموبايل');
+  });
+
+  $('#btn-sync-chip').addEventListener('click', function () { showLogin(); });
 
   $('#btn-forgot').addEventListener('click', function () {
     $('#btn-forgot').hidden = true;
@@ -1855,11 +1873,13 @@ function wire() {
   });
 
   $('#btn-logout').addEventListener('click', function () {
+    if (!session) { showLogin(); return; }
     if (!window.confirm('هتخرج من الحساب. فواتيرك هتفضل على الموبايل، وهتظهر تاني لما تسجل دخول. متأكد؟')) return;
     session = null;
     saveSession(null);
-    showLogin();
-    toast('خرجت من الحساب');
+    renderSyncStatus();
+    toast('خرجت من الحساب. شغال من غير مزامنة');
+    bootApp();
   });
 
   $('#btn-sync').addEventListener('click', function () { syncNow(true); });
@@ -1938,7 +1958,6 @@ function init() {
     }
   }).catch(function () {}).then(function () {
     registerSW();
-    if (!session) { showLogin(); return; }
     bootApp();
   });
 }
