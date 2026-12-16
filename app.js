@@ -1,8 +1,8 @@
-/* فواتير المعرض — نسخة 2.5
+/* فواتير المعرض — نسخة 2.6
    بناء من الأول: شاشة واحدة بس في الـ DOM في أي لحظة، ومكدس تنقّل حقيقي. */
 'use strict';
 
-var VERSION = '2.5';
+var VERSION = '2.6';
 var KEY = 'fawatery.v1';
 var LOY_NEED = 5, LOY_PCT = 10, LOY_CAP = 300, AC_LIMIT = 6;
 var CURRENCY = 'ج.م';
@@ -269,8 +269,11 @@ function render() {
       '<p class="muted">ارجع وحاول تاني.</p>' +
       '<button class="btn primary" data-act="root">رجوع</button></div>';
   }
+  var tabs = (typeof TAB_VIEWS !== 'undefined' && TAB_VIEWS.indexOf(route.name) !== -1)
+    ? tabbarHTML(route.name) : '';
   document.getElementById('app').innerHTML =
-    '<div class="view" data-view="' + esc(route.name) + '">' + html + '</div>';
+    '<div class="view' + (tabs ? ' has-tabs' : '') + '" data-view="' + esc(route.name) + '">' +
+    html + tabs + '</div>';
   ui.ac = -1;
   var after = AFTER[route.name];
   if (after) { try { after(route.params || {}); } catch (e) {} }
@@ -389,18 +392,142 @@ function invoiceListHTML(q) {
   return '<div class="list">' + list.slice(0, 60).map(invoiceRowHTML).join('') + '</div>';
 }
 
+/* ---------------- 2) الرئيسية (الواجهة الداكنة) ---------------- */
+var SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
+var HICONS = {
+  'new': SVG_OPEN +
+    '<path d="M6.5 3.5h7L18 8v12.5H6.5z"/><path d="M13.2 3.5V8h4.6"/>' +
+    '<path d="M9 11.5h6M9 14.5h3.5"/>' +
+    '<circle cx="16.6" cy="16.6" r="4.4" fill="#0D1626"/>' +
+    '<path d="M16.6 14.6v4M14.6 16.6h4"/></svg>',
+  'old': SVG_OPEN +
+    '<path d="M9 3.5h6.2L19 7.3V16H9z"/><path d="M15.2 3.5v3.8H19"/>' +
+    '<path d="M6 6.5v13.5h8.5"/>' +
+    '<circle cx="16.4" cy="16.4" r="3.7" fill="#0D1626"/>' +
+    '<path d="M16.4 14.7v1.9l1.4.9"/></svg>',
+  'stats': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M4.5 20h15"/><path d="M8 20v-5.5M12 20v-10M16 20v-14"/></svg>',
+  'week': SVG_OPEN +
+    '<rect x="3.8" y="5.6" width="16.4" height="14.6" rx="3"/>' +
+    '<path d="M8 3.4v3.6M16 3.4v3.6M3.8 10.2h16.4"/>' +
+    '<path d="M8.2 13.6h1.6M13.2 13.6h1.6M8.2 16.6h1.6"/></svg>',
+  'cust': SVG_OPEN +
+    '<circle cx="9.4" cy="8.8" r="3.3"/>' +
+    '<path d="M3.9 19.6c0-3 2.5-5.5 5.5-5.5s5.5 2.5 5.5 5.5"/>' +
+    '<path d="M16.4 6.2a3.3 3.3 0 0 1 0 5.9"/>' +
+    '<path d="M17.9 14.6c1.6.8 2.6 2.4 2.6 4.2"/></svg>',
+  'set': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+    '<circle cx="12" cy="12" r="3.1"/>' +
+    '<path d="M19.1 14.6a1.6 1.6 0 0 0 .3 1.8l.1.1a1.9 1.9 0 1 1-2.7 2.7l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5v.2a1.9 1.9 0 1 1-3.8 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a1.9 1.9 0 1 1-2.7-2.7l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a1.9 1.9 0 1 1 0-3.8h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a1.9 1.9 0 1 1 2.7-2.7l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a1.9 1.9 0 1 1 3.8 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a1.9 1.9 0 1 1 2.7 2.7l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a1.9 1.9 0 1 1 0 3.8h-.2a1.6 1.6 0 0 0-1.5 1z"/></svg>',
+  'money': SVG_OPEN +
+    '<rect x="3.2" y="6.6" width="17.6" height="10.8" rx="2.6"/>' +
+    '<circle cx="12" cy="12" r="2.9"/>' +
+    '<path d="M6.4 10.2v3.6M17.6 10.2v3.6"/></svg>',
+  'doc': SVG_OPEN +
+    '<path d="M6.5 3.5h7L18 8v12.5H6.5z"/><path d="M13.2 3.5V8h4.6"/>' +
+    '<path d="M9 11.5h6M9 14.5h6M9 17.5h3.5"/></svg>',
+  'home': SVG_OPEN +
+    '<path d="M3.6 10.4 12 3.6l8.4 6.8v9.2a1.4 1.4 0 0 1-1.4 1.4H5a1.4 1.4 0 0 1-1.4-1.4z"/>' +
+    '<path d="M9.6 20.6v-6.4h4.8v6.4"/></svg>',
+  'more': '<svg viewBox="0 0 24 24" fill="currentColor">' +
+    '<circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/></svg>'
+};
+
+/* الكروت الستة: الفعل، العنوان، تحت العنوان، الأيقونة، اللون */
+var HCARDS = [
+  ['nav-form', 'فاتورة جديدة', 'اعمل فاتورة وابعتاها', 'new', '#3B82F6', 'rgba(59,130,246,.22)'],
+  ['nav-invoices', 'الفواتير القديمة', 'شوف الفواتير وعدّلها', 'old', '#A78BFA', 'rgba(167,139,250,.22)'],
+  ['nav-week', 'الأسبوع', 'مبيعات الأسبوع', 'week', '#FBBF24', 'rgba(251,191,36,.20)'],
+  ['nav-stats', 'الإحصائيات', 'أرقام وتقارير', 'stats', '#34D399', 'rgba(52,211,153,.20)'],
+  ['nav-cust', 'العملاء', 'عملاءك وخصوماتهم', 'cust', '#38BDF8', 'rgba(56,189,248,.20)'],
+  ['nav-settings', 'الإعدادات', 'بيانات المحل والنسخ الاحتياطي', 'set', '#C084FC', 'rgba(192,132,252,.20)']
+];
+
+var HTABS = [
+  ['home', 'nav-home', 'الرئيسية', 'home'],
+  ['invoices', 'nav-invoices', 'الفواتير', 'doc'],
+  ['cust', 'nav-cust', 'العملاء', 'cust'],
+  ['stats', 'nav-stats', 'التقارير', 'stats'],
+  ['settings', 'nav-settings', 'المزيد', 'more']
+];
+var TAB_VIEWS = ['home', 'invoices', 'cust', 'stats', 'settings'];
+
+var HCHEV = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg>';
+
+var HWAVE_TOP = '<svg class="home-wave top" viewBox="0 0 390 190" preserveAspectRatio="none" aria-hidden="true">' +
+  '<path d="M0 0h390v96c-58 26-104 38-158 34-56-4-96-20-150-52C56 62 28 44 0 30z" fill="rgba(23,54,110,.55)"/>' +
+  '<path d="M0 0h390v58c-52 22-96 30-146 26-52-4-88-18-138-46C70 22 34 10 0 2z" fill="rgba(29,78,216,.26)"/>' +
+  '<path d="M0 0h390v58c-52 22-96 30-146 26-52-4-88-18-138-46C70 22 34 10 0 2" fill="none" stroke="rgba(96,165,250,.5)" stroke-width="1.6"/>' +
+  '</svg>';
+
+var HWAVE_BOT = '<svg class="home-wave bot" viewBox="0 0 390 150" preserveAspectRatio="none" aria-hidden="true">' +
+  '<path d="M0 150h390V54c-52-18-98-22-150-10-52 12-92 34-140 52C70 112 34 128 0 138z" fill="rgba(23,54,110,.5)"/>' +
+  '<path d="M0 150h390V92c-46-14-88-16-134-6-46 10-84 28-128 44C90 140 46 146 0 148z" fill="rgba(29,78,216,.22)"/>' +
+  '<path d="M0 150h390V92c-46-14-88-16-134-6-46 10-84 28-128 44C90 140 46 146 0 148" fill="none" stroke="rgba(96,165,250,.4)" stroke-width="1.4"/>' +
+  '</svg>';
+
+var HMARK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M7 3.5h7L18.5 8v12.5h-11z"/><path d="M13.6 3.5V8h4.9"/>' +
+  '<path d="M9.6 12h5.4M9.6 15h3.2"/>' +
+  '<circle cx="17.2" cy="17.2" r="4.3" fill="#16308F"/>' +
+  '<path d="M15.3 17.2l1.4 1.4 2.3-2.6"/></svg>';
+
+var HBANNER_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M4.5 20h15"/><path d="M8 20v-4.5M12 20v-8M16 20v-11.5"/></svg>';
+
+function hstatHTML(act, icon, color, soft, value, unit, label) {
+  return '<button type="button" class="hstat" data-act="' + act + '"' +
+    ' style="--glow:' + color + ';--glow-soft:' + soft + '">' +
+    '<span class="hstat-ic">' + HICONS[icon] + '</span>' +
+    '<span class="hstat-val">' + esc(value) + (unit ? '<i>' + esc(unit) + '</i>' : '') + '</span>' +
+    '<span class="hstat-lbl">' + esc(label) + '</span></button>';
+}
+
+function tabbarHTML(active) {
+  var items = HTABS.map(function (t) {
+    return '<button type="button" class="tab' + (t[0] === active ? ' on' : '') + '" data-act="' + t[1] + '">' +
+      '<span class="tab-ic">' + HICONS[t[3]] + '</span><span class="tab-lb">' + esc(t[2]) + '</span></button>';
+  }).join('');
+  return '<nav class="tabs no-print" aria-label="التنقل">' + items + '</nav>';
+}
+
 VIEWS.home = function () {
-  var html = topbarHTML();
-  html += '<button class="btn primary" data-act="nav-form" style="padding:19px"><span class="big">＋</span> فاتورة جديدة</button>';
-  html += '<button class="btn outline" data-act="nav-invoices">الفواتير القديمة</button>';
-  html += '<div class="row2">' +
-    '<button class="btn ghost" data-act="nav-week">الأسبوع</button>' +
-    '<button class="btn ghost" data-act="nav-stats">الإحصائيات</button></div>';
-  html += '<div class="row2">' +
-    '<button class="btn ghost" data-act="nav-cust">العملاء</button>' +
-    '<button class="btn ghost" data-act="nav-settings">الإعدادات</button></div>';
-  html += '<p class="hint">كل حاجة محفوظة على الموبايل.</p>';
-  return html;
+  var custs = customerIndex();
+  var dayInvs = periodInvoices('day');
+  var monthInvs = periodInvoices('month');
+  var dueN = custs.filter(function (c) { return paidCountFor(c.key) >= LOY_NEED; }).length;
+
+  var banner = dueN
+    ? (dueN === 1
+        ? 'عميل واحد مستحق خصم 10% — افتح فاتورة جديدة وطبّقه'
+        : dueN + ' عملاء مستحقين خصم 10% — افتح فاتورة جديدة وطبّقه')
+    : (monthInvs.length
+        ? 'الشهر ده: ' + invoicesWord(monthInvs.length) + ' بإجمالي ' + money(sumGrand(monthInvs))
+        : 'لسه مفيش فواتير الشهر ده — ابدأ بأول فاتورة');
+
+  var stats = '<div class="hstats">' +
+    hstatHTML('nav-cust', 'cust', '#A78BFA', 'rgba(167,139,250,.22)', fmt(custs.length), '', 'عدد العملاء') +
+    hstatHTML('nav-stats', 'money', '#34D399', 'rgba(52,211,153,.20)', fmt(Math.round(sumGrand(dayInvs))), CURRENCY, 'مبيعات النهارده') +
+    hstatHTML('nav-invoices', 'doc', '#FBBF24', 'rgba(251,191,36,.20)', fmt(monthInvs.length), '', 'فواتير الشهر') +
+    '</div>';
+
+  var cards = HCARDS.map(function (c) {
+    return '<button type="button" class="hcard" data-act="' + c[0] + '"' +
+      ' style="--glow:' + c[4] + ';--glow-soft:' + c[5] + '">' +
+      '<span class="htop"><span class="hic">' + HICONS[c[3]] + '</span>' +
+      '<span class="hchev">' + HCHEV + '</span></span>' +
+      '<span class="hlab">' + esc(c[1]) + '</span>' +
+      '<span class="hsub">' + esc(c[2]) + '</span></button>';
+  }).join('');
+
+  return '<div class="home">' + HWAVE_TOP +
+    '<div class="hhead"><span class="hhead-mark">' + HMARK + '</span>' +
+    '<h1 class="hhead-title">فواتير <span>المعرض</span></h1></div>' +
+    stats +
+    '<div class="hbanner"><span class="hbanner-ic">' + HBANNER_IC + '</span>' +
+    '<span class="hbanner-tx">' + esc(banner) + '</span></div>' +
+    '<div class="hgrid">' + cards + '</div>' +
+    HWAVE_BOT + '</div>';
 };
 
 /* ---------------- 5) الفواتير القديمة ---------------- */
@@ -758,7 +885,7 @@ VIEWS.print = function (p) {
   return headHTML('ملخص للطباعة', 'back', 'no-print') +
     '<button class="btn primary no-print" data-act="print-go">🖨 اطبع / احفظ PDF</button>' +
     '<p class="hint no-print">من نافذة الطباعة اختار "حفظ كـ PDF".</p>' +
-    '<div class="card">' +
+    '<div class="card paper">' +
     '<div class="pr-head"><b>' + esc(title) + '</b>' +
     (S.shop ? '<span>' + esc(S.shop) + '</span>' : '') +
     '<small>' + esc(sub) + '</small></div>' +
