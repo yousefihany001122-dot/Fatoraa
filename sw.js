@@ -1,5 +1,5 @@
-/* فواتير المعرض — service worker (نسخة 2.5) */
-var CACHE = 'fawatery-v25';
+/* فواتير المعرض — service worker (نسخة 2.6) */
+var CACHE = 'fawatery-v26';
 var ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
