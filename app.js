@@ -1,13 +1,12 @@
-/* فواتير المعرض — نسخة 2.1
+/* فواتير المعرض — نسخة 2.4
    بناء من الأول: شاشة واحدة بس في الـ DOM في أي لحظة، ومكدس تنقّل حقيقي. */
 'use strict';
 
-var VERSION = '2.3';
+var VERSION = '2.4';
 var KEY = 'fawatery.v1';
 var PTS_PER_100 = 5, PTS_TARGET = 500, AC_LIMIT = 6;
 var CURRENCY = 'ج.م';
 var DEFAULT_SELLERS = ['يوسف', 'أ. هاني', 'محمد'];
-var DEFAULT_SUMMARY_PHONE = '01032183708';
 var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 var DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
 var PERIODS = [['day', 'اليوم'], ['week', 'الأسبوع'], ['month', 'الشهر'], ['year', 'السنة'], ['all', 'الكل']];
@@ -106,9 +105,9 @@ function invoicesWord(n) {
 /* ---------------- الحالة ---------------- */
 function blankState() {
   return {
-    shop: '', phone: '', summaryPhone: DEFAULT_SUMMARY_PHONE,
+    shop: '', phone: '',
     sellers: DEFAULT_SELLERS.slice(), lastSeller: DEFAULT_SELLERS[0],
-    invoices: [], batch: 0, seq: 0,
+    invoices: [], seq: 0,
     redeemed: {}, alerted: {},
     sync: { lastSync: 0 }, queue: [], tombstones: {}
   };
@@ -141,14 +140,12 @@ function normalize(d) {
   if (!d || typeof d !== 'object') return s;
   if (typeof d.shop === 'string') s.shop = d.shop;
   if (typeof d.phone === 'string') s.phone = d.phone;
-  if (typeof d.summaryPhone === 'string' && d.summaryPhone) s.summaryPhone = d.summaryPhone;
   if (Array.isArray(d.sellers) && d.sellers.length) {
     s.sellers = d.sellers.filter(function (x) { return typeof x === 'string' && x; });
     if (!s.sellers.length) s.sellers = DEFAULT_SELLERS.slice();
   }
   if (typeof d.lastSeller === 'string' && d.lastSeller) s.lastSeller = d.lastSeller;
   s.invoices = Array.isArray(d.invoices) ? d.invoices.map(normalizeInvoice) : [];
-  s.batch = num(d.batch);
   s.seq = num(d.seq) || s.invoices.length;
   if (d.redeemed && typeof d.redeemed === 'object') s.redeemed = d.redeemed;
   if (d.alerted && typeof d.alerted === 'object') s.alerted = d.alerted;
@@ -354,11 +351,6 @@ VIEWS.setup = function () {
 };
 
 /* ---------------- 2) الرئيسية ---------------- */
-function batchInvoices() {
-  var n = Math.min(Math.max(0, num(S.batch)), S.invoices.length);
-  return n ? S.invoices.slice(S.invoices.length - n) : [];
-}
-
 function invoiceRowHTML(inv) {
   var first = (inv.items && inv.items[0] && inv.items[0].name) || 'فاتورة';
   var extra = inv.items && inv.items.length > 1 ? ' +' + (inv.items.length - 1) : '';
@@ -384,33 +376,26 @@ function invoiceListHTML(q) {
 }
 
 VIEWS.home = function () {
-  var b = Math.min(num(S.batch), S.invoices.length);
-  var circ = 2 * Math.PI * 27;
-  var batchTotal = batchInvoices().reduce(function (a, i) { return a + grand(i); }, 0);
-  var dash = b ? circ * (1 - Math.min(1, b / 10)) : circ;
   var html = topbarHTML();
-  html += '<div class="card"><div class="counter">' +
-    '<div class="ring"><svg width="64" height="64" viewBox="0 0 64 64">' +
-    '<circle cx="32" cy="32" r="27" fill="none" stroke="#E8EDF2" stroke-width="7"></circle>' +
-    '<circle cx="32" cy="32" r="27" fill="none" stroke="#1D4ED8" stroke-width="7" stroke-linecap="round" ' +
-    'stroke-dasharray="' + circ.toFixed(1) + '" stroke-dashoffset="' + dash.toFixed(1) + '"></circle></svg>' +
-    '<b>' + b + '</b></div>' +
-    '<div class="txt"><b>' + (b ? invoicesWord(b) + ' في الملخص' : 'لسه مفيش ملخص') + '</b>' +
-    '<span>' + (b ? 'إجمالي الملخص ' + esc(money(batchTotal)) : 'الملخص بيلم الفواتير اللي بتختارها') + '</span></div>' +
-    '</div></div>';
   html += '<button class="btn primary" data-act="nav-form" style="padding:19px"><span class="big">＋</span> فاتورة جديدة</button>';
+  html += '<button class="btn outline" data-act="nav-invoices">الفواتير القديمة</button>';
   html += '<div class="row2">' +
     '<button class="btn ghost" data-act="nav-week">الأسبوع</button>' +
     '<button class="btn ghost" data-act="nav-stats">الإحصائيات</button></div>';
   html += '<div class="row2">' +
     '<button class="btn ghost" data-act="nav-cust">العملاء والنقط</button>' +
-    (b >= 2 ? '<button class="btn outline" data-act="nav-summary">ملخص ' + b + '</button>'
-            : '<button class="btn ghost" data-act="nav-settings">الإعدادات</button>') + '</div>';
-  html += '<div class="field" style="margin-top:4px">' +
-    '<input data-f="q" placeholder="ابحث باسم العميل أو الصنف" autocomplete="off" value="' + esc(ui.q) + '"></div>';
-  html += '<div id="invlist">' + invoiceListHTML(ui.q) + '</div>';
-  html += '<p class="hint">' + (S.invoices.length ? 'اضغط على أي فاتورة تفتحها وتعدلها أو تبعتها.' : 'كل حاجة محفوظة على الموبايل.') + '</p>';
+    '<button class="btn ghost" data-act="nav-settings">الإعدادات</button></div>';
+  html += '<p class="hint">كل حاجة محفوظة على الموبايل.</p>';
   return html;
+};
+
+/* ---------------- 5) الفواتير القديمة ---------------- */
+VIEWS.invoices = function () {
+  return headHTML('الفواتير القديمة') +
+    '<div class="field">' +
+    '<input data-f="q" placeholder="ابحث باسم العميل أو الصنف" autocomplete="off" value="' + esc(ui.q) + '"></div>' +
+    '<div id="invlist">' + invoiceListHTML(ui.q) + '</div>' +
+    (S.invoices.length ? '<p class="hint">اضغط على أي فاتورة تفتحها وتعدلها أو تبعتها.</p>' : '');
 };
 
 /* ---------------- 3) الفاتورة (جديدة / تعديل) ---------------- */
@@ -521,32 +506,6 @@ AFTER.invoice = function (p) {
   });
 };
 
-/* ---------------- 5) ملخص الفواتير ---------------- */
-VIEWS.summary = function () {
-  var invs = batchInvoices();
-  if (invs.length < 1) return headHTML('ملخص الفواتير') +
-    '<div class="empty">مفيش فواتير في الملخص.</div>';
-  var total = invs.reduce(function (a, i) { return a + grand(i); }, 0);
-  return headHTML('ملخص الفواتير') +
-    '<div class="card between"><div><b style="font-size:15px">' + esc(invoicesWord(invs.length)) + '</b>' +
-    '<div class="muted">إجمالي ' + esc(money(total)) + '</div></div>' +
-    '<span class="badge">جاهز للإرسال</span></div>' +
-    '<div class="shot"><img id="sum-img" alt="ملخص الفواتير"></div>' +
-    '<div class="stack">' +
-    '<button class="btn wa" data-act="share-sum">ابعت على واتساب</button>' +
-    '<div class="row2">' +
-    '<button class="btn ghost" data-act="dl-sum">⬇ نزّل الصورة</button>' +
-    '<button class="btn ghost" data-act="print-batch">🖨 طباعة / PDF</button></div>' +
-    '<button class="btn ghost" data-act="reset-batch">ابدأ ملخص جديد</button>' +
-    '</div>' +
-    '<p class="hint">بعد ما تبعته، "ابدأ ملخص جديد" بيرجّع العداد من الأول.</p>';
-};
-
-AFTER.summary = function () {
-  var img = document.getElementById('sum-img');
-  if (!img) return;
-  img.src = summaryImage(batchInvoices());
-};
 /* ---------------- 6) ملخص الأسبوع ---------------- */
 function findInvoice(id) {
   for (var i = 0; i < S.invoices.length; i++) if (S.invoices[i].id === id) return S.invoices[i];
@@ -729,17 +688,12 @@ VIEWS.cust = function () {
 
 /* ---------------- 9) الإعدادات ---------------- */
 VIEWS.settings = function () {
-  var b = Math.min(num(S.batch), S.invoices.length);
   return headHTML('الإعدادات') +
     '<div class="card stack">' +
     '<div class="field"><label for="cfg-shop">اسم المحل</label><input id="cfg-shop" data-f="cfg-shop" value="' + esc(S.shop) + '"></div>' +
     '<div class="field"><label for="cfg-phone">رقم واتساب</label><input id="cfg-phone" data-f="cfg-phone" inputmode="tel" value="' + esc(S.phone) + '"></div>' +
-    '<div class="field"><label for="cfg-sum">رقم واتساب اللي بيستقبل الملخص</label><input id="cfg-sum" data-f="cfg-sum" inputmode="tel" value="' + esc(S.summaryPhone) + '" placeholder="01xxxxxxxxx"></div>' +
     '<div class="field"><label for="cfg-sellers">أسماء الباعين (افصل بينهم بفاصلة)</label><input id="cfg-sellers" data-f="cfg-sellers" value="' + esc((S.sellers || []).join('، ')) + '"></div>' +
     '<button class="btn primary" data-act="save-cfg">حفظ</button></div>' +
-    '<div class="card between"><div><b style="font-size:14px">الملخص الحالي</b>' +
-    '<div class="muted">' + (b ? invoicesWord(b) + ' · ' + esc(money(sumGrand(batchInvoices()))) : 'فاضي') + '</div></div>' +
-    '<button class="btn ghost sm" data-act="reset-batch">ابدأ ملخص جديد</button></div>' +
     '<div class="card stack"><b style="font-size:14px">تثبيت التطبيق</b>' +
     '<p class="muted" style="margin:0">لو مش مثبّت: من قائمة المتصفح (الثلاث نقط) اختار "تثبيت التطبيق" أو "إضافة للشاشة الرئيسية".</p>' +
     '<button class="btn ghost sm" data-act="install" id="btn-install" hidden>ثبّت التطبيق</button></div>' +
@@ -781,15 +735,9 @@ VIEWS.print = function (p) {
       '<div class="pr-inv"><img id="pr-inv-img" alt="فاتورة"></div>';
   }
   var invs, title, sub;
-  if (kind === 'batch') {
-    invs = batchInvoices().slice().sort(function (a, b) { return num(a.ts) - num(b.ts); });
-    title = 'ملخص الفواتير';
-    sub = invoicesWord(invs.length) + ' · ' + money(sumGrand(invs));
-  } else {
-    invs = periodInvoices(p.p || ui.period).slice().sort(function (a, b) { return num(a.ts) - num(b.ts); });
-    title = 'ملخص ' + ({ day: 'اليوم', week: 'الأسبوع', month: 'الشهر', year: 'السنة', all: 'كل الفترات' }[p.p || ui.period]);
-    sub = invoicesWord(invs.length) + ' · ' + money(sumGrand(invs));
-  }
+  invs = periodInvoices(p.p || ui.period).slice().sort(function (a, b) { return num(a.ts) - num(b.ts); });
+  title = 'ملخص ' + ({ day: 'اليوم', week: 'الأسبوع', month: 'الشهر', year: 'السنة', all: 'كل الفترات' }[p.p || ui.period]);
+  sub = invoicesWord(invs.length) + ' · ' + money(sumGrand(invs));
   return headHTML('ملخص للطباعة', 'back', 'no-print') +
     '<button class="btn primary no-print" data-act="print-go">🖨 اطبع / احفظ PDF</button>' +
     '<p class="hint no-print">من نافذة الطباعة اختار "حفظ كـ PDF".</p>' +
@@ -866,81 +814,6 @@ function grad(ctx, x, y, w, h) {
   g.addColorStop(0, '#0B1220');
   g.addColorStop(1, '#1E3A8A');
   return g;
-}
-
-/* ---------- صورة الملخص ---------- */
-function groupByWeek(invs) {
-  var map = {}, keys = [];
-  (invs || []).forEach(function (inv) {
-    var k = +weekStartFor(new Date(num(inv.ts)));
-    if (!map[k]) { map[k] = { start: k, invoices: [] }; keys.push(k); }
-    map[k].invoices.push(inv);
-  });
-  keys.sort(function (a, b) { return b - a; });
-  return keys.map(function (k) {
-    var g = map[k];
-    g.invoices.sort(function (a, b) { return num(b.ts) - num(a.ts); });
-    g.total = sumGrand(g.invoices);
-    g.end = +addDays(new Date(k), 6);
-    return g;
-  });
-}
-
-function summaryImage(invs) {
-  var groups = groupByWeek(invs);
-  var W = 540, L = 44, R = W - 44, CW = R - L;
-  var HEAD = 124, BAND = 54, ROW = 52, GAP = 16;
-  var bodyH = groups.reduce(function (a, g) { return a + BAND + 8 + g.invoices.length * ROW + GAP; }, 0);
-  var H = HEAD + 34 + bodyH + 96;
-  var o = newCanvas(W, H, 2), ctx = o.ctx;
-
-  ctx.fillStyle = '#EDF0F7';
-  ctx.fillRect(0, 0, W, H);
-
-  /* هيدر */
-  ctx.save();
-  roundRect(ctx, 0, 0, W, HEAD + 26, 0);
-  ctx.clip();
-  ctx.fillStyle = grad(ctx, 0, 0, W, HEAD);
-  ctx.fillRect(0, 0, W, HEAD + 26);
-  ctx.restore();
-  txt(ctx, 'ملخص الفواتير', R, 44, { weight: '800', size: 22, color: '#FFFFFF', maxWidth: CW });
-  txt(ctx, (S.shop || 'فواتير المعرض'), R, 74, { weight: '500', size: 12.5, color: 'rgba(255,255,255,.78)', maxWidth: CW });
-  txt(ctx, invoicesWord((invs || []).length) + ' · ' + shortDate(Date.now()), L, 44,
-    { weight: '600', size: 12, color: 'rgba(255,255,255,.7)', align: 'left' });
-  txt(ctx, money(sumGrand(invs || [])), L, 78, { weight: '800', size: 19, color: '#FFFFFF', align: 'left' });
-
-  var y = HEAD + 34;
-  groups.forEach(function (g) {
-    ctx.fillStyle = '#F2F5FC';
-    roundRect(ctx, L, y, CW, BAND, 12);
-    ctx.fill();
-    txt(ctx, shortDate(g.start) + ' — ' + shortDate(g.end), R - 14, y + 20, { weight: '800', size: 13, color: '#16308F', maxWidth: CW * 0.5 });
-    txt(ctx, invoicesWord(g.invoices.length), R - 14, y + 38, { weight: '500', size: 11, color: '#5B6478' });
-    txt(ctx, money(g.total), L + 14, y + 27, { weight: '800', size: 15, color: '#0F172A', align: 'left' });
-    y += BAND + 8;
-
-    g.invoices.forEach(function (inv, i) {
-      if (i % 2 === 1) { ctx.fillStyle = '#FAFBFE'; ctx.fillRect(L, y, CW, ROW); }
-      txt(ctx, inv.customer || 'بدون اسم', R - 12, y + 18, { weight: '700', size: 13.5, color: '#0F172A', maxWidth: CW * 0.52 });
-      var names = (inv.items || []).map(function (it) { return it.name; }).filter(Boolean).join(' + ');
-      txt(ctx, names, R - 12, y + 35, { weight: '500', size: 10.5, color: '#8A93A6', maxWidth: CW * 0.62 });
-      txt(ctx, money(grand(inv)), L + 12, y + 26, { weight: '700', size: 13, color: '#0F172A', align: 'left' });
-      ctx.fillStyle = '#EDF0F6';
-      ctx.fillRect(L, y + ROW - 1, CW, 1);
-      y += ROW;
-    });
-    y += GAP;
-  });
-
-  /* الإجمالي */
-  ctx.fillStyle = '#0B1220';
-  roundRect(ctx, L, H - 82, CW, 54, 14);
-  ctx.fill();
-  txt(ctx, 'الإجمالي', R - 16, H - 55, { weight: '800', size: 14, color: '#FFFFFF' });
-  txt(ctx, money(sumGrand(invs || [])), L + 16, H - 55, { weight: '800', size: 20, color: '#FFFFFF', align: 'left' });
-
-  return o.c.toDataURL('image/png');
 }
 /* ---------- صورة الفاتورة (نموذج دفتر فواتير) ---------- */
 var INV = { navy: '#0E2A55', navyD: '#0A1E3C', blue: '#2E6FB7', pale: '#E8F1FB',
@@ -1410,7 +1283,6 @@ function saveDraft() {
     };
     S.invoices.push(inv);
     S.seq = inv.no;
-    S.batch = Math.min(S.invoices.length, num(S.batch) + 1);
   }
   if (draft.seller) S.lastSeller = draft.seller;
   saveState();
@@ -1491,11 +1363,11 @@ var ACTIONS = {
   'root': function () { root(); },
   'nav-home': function () { nav('home'); },
   'nav-form': function () { draft = blankDraft(); nav('form'); },
+  'nav-invoices': function () { ui.q = ''; nav('invoices'); },
   'nav-week': function () { ui.weekOffset = 0; nav('week'); },
   'nav-stats': function () { nav('stats'); },
   'nav-cust': function () { nav('cust'); },
   'nav-settings': function () { nav('settings'); },
-  'nav-summary': function () { nav('summary'); },
   'open-inv': function (el) { nav('invoice', { id: el.getAttribute('data-id') }); },
 
   'setup-save': function () {
@@ -1544,7 +1416,6 @@ var ACTIONS = {
     if (!inv) return;
     if (!window.confirm('تمسح فاتورة رقم ' + inv.no + ' بتاعة ' + (inv.customer || '') + '؟')) return;
     S.invoices = S.invoices.filter(function (x) { return x.id !== id; });
-    S.batch = Math.min(num(S.batch), S.invoices.length);
     saveState();
     toast('الفاتورة اتمسحت');
     back();
@@ -1566,29 +1437,6 @@ var ACTIONS = {
       downloadDataUrl(invoiceImage(inv), 'فاتورة-' + inv.no + '.png');
       toast('نزلت الصورة');
     });
-  },
-
-  'share-sum': function () {
-    var invs = batchInvoices();
-    if (!invs.length) { toast('مفيش فواتير في الملخص'); return; }
-    shareImage(summaryImage(invs), 'ملخص-الفواتير.png', S.summaryPhone,
-      'ملخص ' + invoicesWord(invs.length) + ' — ' + money(sumGrand(invs)));
-  },
-
-  'dl-sum': function () {
-    var invs = batchInvoices();
-    if (!invs.length) return;
-    downloadDataUrl(summaryImage(invs), 'ملخص-الفواتير.png');
-    toast('نزلت الصورة');
-  },
-
-  'reset-batch': function () {
-    if (!num(S.batch)) { toast('الملخص فاضي أصلًا'); return; }
-    if (!window.confirm('تبدأ ملخص جديد؟ العداد هيرجع من الأول والفواتير بتفضل محفوظة.')) return;
-    S.batch = 0;
-    saveState();
-    toast('بدأنا ملخص جديد');
-    if (route.name === 'summary' || route.name === 'print') back(); else render();
   },
 
   'pick-period': function (el) {
@@ -1614,12 +1462,10 @@ var ACTIONS = {
   'save-cfg': function () {
     var shop = String((document.getElementById('cfg-shop') || {}).value || '').trim();
     var phone = String((document.getElementById('cfg-phone') || {}).value || '').trim();
-    var sum = String((document.getElementById('cfg-sum') || {}).value || '').trim();
     var sellers = String((document.getElementById('cfg-sellers') || {}).value || '')
       .split(/[،,]/).map(function (s) { return s.trim(); }).filter(Boolean);
     S.shop = shop;
     S.phone = phone;
-    S.summaryPhone = sum || DEFAULT_SUMMARY_PHONE;
     if (sellers.length) S.sellers = sellers;
     saveState();
     toast('الإعدادات اتحفظت');
@@ -1662,7 +1508,6 @@ var ACTIONS = {
 
   'print-invoice': function (el) { nav('print', { kind: 'invoice', id: el.getAttribute('data-id') }); },
   'print-period': function () { nav('print', { kind: 'period', p: ui.period }); },
-  'print-batch': function () { nav('print', { kind: 'batch' }); },
   'print-go': function () { window.print(); }
 };
 
