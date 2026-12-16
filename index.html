@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>فواتير المعرض</title>
 <meta name="theme-color" content="#0B1220">
-<meta name="app-version" content="2.4">
+<meta name="app-version" content="2.5">
 <meta name="description" content="فواتير المعرض: اعمل فاتورة في ثانية وابعتها صورة على واتساب">
-<link rel="manifest" href="manifest.json?v=2.4">
+<link rel="manifest" href="manifest.json?v=2.5">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -124,13 +124,12 @@
   .tgrand span{font-size:14px;font-weight:800}
   .tgrand b{font-size:21px;font-weight:800;color:var(--brand)}
 
-  /* ---------- points ---------- */
-  .pts{background:linear-gradient(135deg,#F2F5FF,#EAF0FF);border:1px solid #DDE5FB;border-radius:14px;padding:12px 14px}
-  .pts-top{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700}
-  .pts-top b{font-size:13.5px;color:var(--brand-dark)}
-  .bar{height:8px;border-radius:99px;background:#DDE5FB;overflow:hidden;margin-top:8px}
-  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),#3B82F6);border-radius:99px;transition:width .25s ease}
-  .pts-sub{font-size:11.5px;color:#3D5AA8;margin-top:7px}
+  /* ---------- loyalty ---------- */
+  .loy{background:linear-gradient(135deg,#F2F5FF,#EAF0FF);border:1px solid #DDE5FB;border-radius:14px;padding:12px 14px}
+  .loy.due{background:linear-gradient(135deg,#ECFDF5,#E7F8F0);border-color:#BCE8D3}
+  .loy-top{font-size:13px;font-weight:700;line-height:1.45}
+  .loy-sub{font-size:12px;color:#047857;margin-top:7px;font-weight:800}
+  .loy-chip{padding:7px 14px;font-size:12.5px;margin-top:10px}
 
   /* ---------- invoice list ---------- */
   .list{display:flex;flex-direction:column;gap:8px}
@@ -187,12 +186,11 @@
   .cust-row{border:1px solid var(--line);border-radius:14px;padding:12px 13px;background:#fff}
   .cust-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .cust-name{font-weight:800;font-size:14.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .cust-pts{font-size:12px;color:var(--muted);white-space:nowrap}
-  .cust-pts b{color:var(--brand-dark);font-weight:800;font-size:13px}
+  .cust-cnt{font-size:12px;color:var(--muted);white-space:nowrap;font-weight:800}
   .cust-meta{font-size:11.5px;color:var(--muted);margin-top:2px}
   .badge{display:inline-block;background:#ECFDF5;color:#047857;font-size:10.5px;font-weight:800;
          border-radius:999px;padding:2px 8px;margin-inline-start:6px}
-  .cust-actions{display:flex;justify-content:flex-end;margin-top:8px}
+  .cust-loy{font-size:12px;color:var(--brand-dark);font-weight:700;margin-top:8px}
 
   /* ---------- invoice image ---------- */
   .shot{border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 12px 30px rgba(15,23,42,.14);
@@ -267,6 +265,6 @@
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=2.4"></script>
+<script src="app.js?v=2.5"></script>
 </body>
 </html>
