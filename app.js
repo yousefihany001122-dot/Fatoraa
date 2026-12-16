@@ -2,7 +2,7 @@
    بناء من الأول: شاشة واحدة بس في الـ DOM في أي لحظة، ومكدس تنقّل حقيقي. */
 'use strict';
 
-var VERSION = '2.8';
+var VERSION = '2.9';
 var KEY = 'fawatery.v1';
 var LOY_NEED = 5, LOY_PCT = 10, LOY_CAP = 500, AC_LIMIT = 6;
 var CURRENCY = 'ج.م';
@@ -107,6 +107,7 @@ function blankState() {
     shop: '', phone: '',
     sellers: DEFAULT_SELLERS.slice(), lastSeller: DEFAULT_SELLERS[0],
     invoices: [], seq: 0,
+    filters: [], fqueue: [], ftombs: {},
     sync: { lastSync: 0, settingsTs: 0, settingsDirty: false }, queue: [], tombstones: {}
   };
 }
@@ -151,6 +152,9 @@ function normalize(d) {
   if (d.sync && d.sync.settingsDirty) s.sync.settingsDirty = true;
   if (Array.isArray(d.queue)) s.queue = d.queue.filter(function (x) { return typeof x === 'string'; });
   if (d.tombstones && typeof d.tombstones === 'object') s.tombstones = d.tombstones;
+  if (Array.isArray(d.filters)) s.filters = d.filters.map(normalizeFilter);
+  if (Array.isArray(d.fqueue)) s.fqueue = d.fqueue.filter(function (x) { return typeof x === 'string'; });
+  if (d.ftombs && typeof d.ftombs === 'object') s.ftombs = d.ftombs;
   return s;
 }
 
@@ -880,7 +884,13 @@ VIEWS.cust = function () {
 
 /* ---------------- 9) الإعدادات ---------------- */
 VIEWS.settings = function () {
-  return headHTML('الإعدادات') +
+  var fdue = fltDueCount();
+  return headHTML('المزيد') +
+    '<button class="more-row" data-act="nav-filters">' +
+    '<span class="more-ic">' + FLT_IC + '</span>' +
+    '<span class="more-tx"><b>الفلاتر</b><small>عملاء الفلاتر والاستحقاقات</small></span>' +
+    (fdue ? '<span class="more-badge">' + fdue + '</span>' : '') +
+    '<span class="more-chev">‹</span></button>' +
     '<div class="card stack">' +
     '<div class="field"><label for="cfg-shop">اسم المحل</label><input id="cfg-shop" data-f="cfg-shop" value="' + esc(S.shop) + '"></div>' +
     '<div class="field"><label for="cfg-phone">رقم واتساب</label><input id="cfg-phone" data-f="cfg-phone" inputmode="tel" value="' + esc(S.phone) + '"></div>' +
@@ -1468,6 +1478,12 @@ function invRow(inv) {
 function deadRow(id, ts) {
   return { id: 'inv:' + id, data: { id: id, deleted: true, updated_at: num(ts) }, deleted: true, updated_at: isoOf(ts) };
 }
+function filterRow(f) {
+  return { id: 'flt:' + f.id, data: f, deleted: false, updated_at: isoOf(f.updated_at) };
+}
+function deadFilterRow(id, ts) {
+  return { id: 'flt:' + id, data: { id: id, deleted: true, updated_at: num(ts) }, deleted: true, updated_at: isoOf(ts) };
+}
 function settingsRow() {
   return {
     id: 'settings:main', deleted: false, updated_at: isoOf(S.sync.settingsTs),
@@ -1525,10 +1541,18 @@ function flushQueue() {
     if (inv) rows.push(invRow(inv));
     else rows.push(deadRow(id, Date.now()));
   });
+  var fids = (S.fqueue || []).slice();
+  fids.forEach(function (id) {
+    if (S.ftombs && S.ftombs[id]) { rows.push(deadFilterRow(id, S.ftombs[id])); return; }
+    var f = findFilter(id);
+    if (f) rows.push(filterRow(f));
+    else rows.push(deadFilterRow(id, Date.now()));
+  });
   if (S.sync.settingsDirty && S.shop) rows.push(settingsRow());
   if (!rows.length) { S.queue = []; return Promise.resolve(0); }
   return sbUpsert(rows).then(function (n) {
     S.queue = S.queue.filter(function (id) { return ids.indexOf(id) === -1; });
+    S.fqueue = (S.fqueue || []).filter(function (id) { return fids.indexOf(id) === -1; });
     if (S.sync.settingsDirty && S.shop) S.sync.settingsDirty = false;
     saveState();
     return n;
@@ -1540,8 +1564,10 @@ function mergeRemote(rows) {
   var local = {};
   S.invoices.forEach(function (inv) { local[inv.id] = inv; });
   var remoteIds = {};
+  var remoteF = {};
   var changed = false;
   var push = [];
+  var fpush = [];
 
   rows.forEach(function (row) {
     if (!row || !row.id) return;
@@ -1562,6 +1588,34 @@ function mergeRemote(rows) {
         changed = true;
       } else if ((num(S.sync.settingsTs) || 0) > rts && S.shop) {
         S.sync.settingsDirty = true;
+      }
+      return;
+    }
+
+    /* صفوف الفلاتر بتتماشى بنفس قاعدة "الأحدث بيفوز" */
+    if (rid.indexOf('flt:') === 0) {
+      var fid = rid.slice(4);
+      remoteF[fid] = true;
+      var mineF = findFilter(fid);
+      if (row.deleted === true || data.deleted === true) {
+        if (!mineF || rts >= num(mineF.updated_at)) {
+          if (mineF) { S.filters = S.filters.filter(function (x) { return x.id !== fid; }); changed = true; }
+          S.ftombs[fid] = Math.max(num(S.ftombs[fid]) || 0, rts);
+        } else { fpush.push(fid); }
+        return;
+      }
+      var ftomb = num(S.ftombs[fid]) || 0;
+      if (!mineF && ftomb && ftomb >= rts) { fpush.push(fid); return; }
+      var incF = normalizeFilter(data);
+      incF.id = fid;
+      if (!mineF) {
+        S.filters.push(incF);
+        changed = true;
+      } else if (rts > num(mineF.updated_at)) {
+        S.filters[S.filters.indexOf(mineF)] = incF;
+        changed = true;
+      } else if (num(mineF.updated_at) > rts) {
+        fpush.push(fid);
       }
       return;
     }
@@ -1608,6 +1662,9 @@ function mergeRemote(rows) {
   S.invoices.forEach(function (inv) { if (!remoteIds[inv.id]) push.push(inv.id); });
   Object.keys(S.tombstones).forEach(function (id) { if (!remoteIds[id]) push.push(id); });
   push.forEach(function (id) { queuePush(id, true); });
+  S.filters.forEach(function (f) { if (!remoteF[f.id]) fpush.push(f.id); });
+  Object.keys(S.ftombs || {}).forEach(function (id) { if (!remoteF[id]) fpush.push(id); });
+  fpush.forEach(function (id) { if (S.fqueue.indexOf(id) === -1) S.fqueue.push(id); });
 
   if (changed) {
     S.seq = S.invoices.reduce(function (m, x) { return Math.max(m, num(x.no)); }, num(S.seq) || 0);
@@ -1642,7 +1699,7 @@ function syncNow() {
   }).then(function (st) {
     syncState.busy = false;
     paintSync();
-    if (st === 'ok' && (route.name === 'home' || route.name === 'settings' || route.name === 'invoices' || route.name === 'cust' || route.name === 'stats')) {
+    if (st === 'ok' && (route.name === 'home' || route.name === 'settings' || route.name === 'invoices' || route.name === 'cust' || route.name === 'stats' || route.name === 'filters' || route.name === 'filter')) {
       render();
     }
     return st;
@@ -1783,6 +1840,482 @@ AUTH_ACTIONS['sign-out'] = function () {
   syncState.status = 'idle';
   render();
   toast('خرجت من الحساب — بياناتك على الموبايل زي ما هي');
+};
+/* ---------------- قسم الفلاتر (نسخة 2.9) ----------------
+   عميل الفلتر: اسم + واتساب + مجموعة مراحل. كل مرحلة ليها تاريخ تغيير بيكتبه هو،
+   والتطبيق بيحسب الاستحقاق = تاريخ التغيير + مدة المرحلة. مفيش حاجة بتتحط النهاردة لوحدها. */
+var FLT_STAGES = [
+  { k: 1, name: 'الشمعة الأولى',  months: 1 },
+  { k: 2, name: 'الشمعة التانية', months: 3 },
+  { k: 3, name: 'الشمعة التالتة', months: 3 },
+  { k: 4, name: 'الشمعة الرابعة', months: 6 },
+  { k: 5, name: 'الشمعة الخامسة', months: 6 },
+  { k: 6, name: 'الشمعة السادسة', months: 6 },
+  { k: 7, name: 'شمعة الأملاح',   months: 12 }
+];
+var FLT_SETS = { 3: [1, 2, 3], 5: [1, 2, 3, 4, 5], 7: [1, 2, 3, 4, 5, 6, 7] };
+var FLT_NEAR = 30;                 /* قد إيه الباقي يتحسب "قريب" */
+var FLT_TABS = [['due', 'مستحق'], ['near', 'قريب'], ['all', 'الكل']];
+var fdraft = null;                 /* العميل اللي بيتكتب دلوقتي */
+var fltTab = 'due';
+
+function fltStage(k) {
+  var n = num(k);
+  for (var i = 0; i < FLT_STAGES.length; i++) if (FLT_STAGES[i].k === n) return FLT_STAGES[i];
+  return null;
+}
+function fltStageName(k) { var s = fltStage(k); return s ? s.name : ''; }
+function fltUid() { return 'flt' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function fltDateStr(d) {
+  var y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+  return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+}
+function fltToday() { return fltDateStr(new Date()); }
+function fltParse(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s == null ? '' : s));
+  if (!m) return null;
+  var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return isNaN(d.getTime()) ? null : d;
+}
+function fltAddMonths(d, n) {
+  var y = d.getFullYear(), mo = d.getMonth() + n, day = d.getDate();
+  var last = new Date(y, mo + 1, 0).getDate();
+  return new Date(y, mo, Math.min(day, last));
+}
+function fltDateAr(d) { return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear(); }
+function fltShortAr(d) {
+  var s = d.getDate() + ' ' + MONTHS[d.getMonth()];
+  if (d.getFullYear() !== new Date().getFullYear()) s += ' ' + d.getFullYear();
+  return s;
+}
+function fltDayWord(n) {
+  n = Math.abs(Math.round(num(n)));
+  if (n === 0) return 'النهاردة';
+  if (n === 1) return 'يوم';
+  if (n === 2) return 'يومين';
+  if (n >= 3 && n <= 10) return n + ' أيام';
+  return n + ' يوم';
+}
+function fltMonthsWord(n) {
+  if (n === 1) return 'كل شهر';
+  if (n === 2) return 'كل شهرين';
+  if (n === 12) return 'كل سنة';
+  return 'كل ' + n + ' شهور';
+}
+
+function normalizeFilter(v) {
+  v = v || {};
+  var stages = {};
+  FLT_STAGES.forEach(function (st) { stages[st.k] = { on: false, last: '' }; });
+  var src = v.stages;
+  function put(k, on, last) {
+    var n = num(k);
+    if (!stages[n]) return;
+    stages[n].on = !!on;
+    stages[n].last = fltParse(last) ? String(last) : '';
+  }
+  if (Array.isArray(src)) src.forEach(function (x) { put(x && x.k, x && x.on, x && x.last); });
+  else if (src && typeof src === 'object') Object.keys(src).forEach(function (k) { put(k, src[k] && src[k].on, src[k] && src[k].last); });
+  return {
+    id: String(v.id || fltUid()),
+    name: String(v.name || ''),
+    phone: String(v.phone || ''),
+    set: num(v.set) || 7,
+    stages: stages,
+    updated_at: num(v.updated_at) || Date.now()
+  };
+}
+
+function findFilter(id) {
+  for (var i = 0; i < S.filters.length; i++) if (S.filters[i].id === id) return S.filters[i];
+  return null;
+}
+function fltOnKeys(f) {
+  return FLT_STAGES.filter(function (st) {
+    return f.stages[st.k] && f.stages[st.k].on && fltParse(f.stages[st.k].last);
+  }).map(function (st) { return st.k; });
+}
+function fltDueOf(f, k) {
+  var st = fltStage(k);
+  var d = fltParse(f.stages[k] && f.stages[k].last);
+  if (!st || !d) return null;
+  return fltAddMonths(d, st.months);
+}
+/* المرحلة المستحقة أو الأقرب: أقل تاريخ استحقاق بين المراحل اللي عنده */
+function fltNext(f) {
+  var today = startOfDay(new Date());
+  var best = null;
+  fltOnKeys(f).forEach(function (k) {
+    var due = fltDueOf(f, k);
+    if (!due) return;
+    if (!best || due < best.due) best = { k: k, due: due };
+  });
+  if (!best) return null;
+  var days = Math.round((startOfDay(best.due) - today) / 86400000);
+  best.days = days;
+  best.over = days < 0 ? -days : 0;
+  best.left = days > 0 ? days : 0;
+  best.state = days <= 0 ? 'due' : (days <= FLT_NEAR ? 'near' : 'later');
+  best.txt = days < 0 ? ('متأخر ' + fltDayWord(-days))
+    : (days === 0 ? 'مستحق النهاردة' : ('باقي ' + fltDayWord(days)));
+  return best;
+}
+function fltRows() {
+  return S.filters.map(function (f) { return { f: f, nx: fltNext(f) }; });
+}
+function fltSorted() {
+  var rank = { due: 0, near: 1, later: 2 };
+  return fltRows().sort(function (a, b) {
+    var ra = a.nx ? rank[a.nx.state] : 3, rb = b.nx ? rank[b.nx.state] : 3;
+    if (ra !== rb) return ra - rb;
+    if (a.nx && b.nx && a.nx.days !== b.nx.days) return a.nx.days - b.nx.days;
+    return String(a.f.name).localeCompare(String(b.f.name), 'ar');
+  });
+}
+function fltDueList() { return fltSorted().filter(function (x) { return x.nx && x.nx.state === 'due'; }); }
+function fltNearList() { return fltSorted().filter(function (x) { return x.nx && x.nx.state === 'near'; }); }
+function fltDueCount() { return fltDueList().length; }
+
+/* ---------- رسالة واتساب ---------- */
+function fltShopName() { return S.shop || 'الهداية للأدوات الصحية وفلاتر المياه'; }
+function fltWaText(f, k) {
+  var st = fltStage(k);
+  var due = fltDueOf(f, k);
+  if (!st || !due) return '';
+  var days = Math.round((startOfDay(due) - startOfDay(new Date())) / 86400000);
+  var tail = days < 0 ? ('فات عليها ' + fltDayWord(days))
+    : (days === 0 ? 'يعني النهاردة' : ('باقي عليها ' + fltDayWord(days)));
+  return 'أهلاً ' + (f.name || '') + '، معاك يوسف من ' + fltShopName() + '.\n' +
+    'ميعاد تغيير ' + st.name + ' عندك ' + fltDateAr(due) + ' — ' + tail + '.\n' +
+    'تحب نظبطه لك؟ ابعتلي وأنا أجهزه.';
+}
+
+/* ---------- شاشة الفلاتر (القائمة) ---------- */
+var FLT_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.6A8.4 8.4 0 1 1 21 11.5z"/></svg>';
+
+function fltRowHTML(x) {
+  var f = x.f, nx = x.nx;
+  var cls = nx ? nx.state : 'none';
+  var line = nx ? (fltStageName(nx.k) + ' · ' + fltShortAr(nx.due) + ' · ' + nx.txt) : 'مفيش تواريخ لسه';
+  return '<div class="flt-row ' + cls + '" data-act="open-flt" data-id="' + esc(f.id) + '">' +
+    '<div class="flt-main"><b>' + esc(f.name || 'بدون اسم') + '</b>' +
+    '<small class="st-' + cls + '">' + esc(line) + '</small></div>' +
+    '<button type="button" class="flt-wa" data-act="flt-wa" data-id="' + esc(f.id) + '"' +
+    (nx ? '' : ' disabled') + ' aria-label="واتساب">' + FLT_IC + '</button>' +
+    '</div>';
+}
+
+VIEWS.filters = function () {
+  var all = fltSorted();
+  var due = all.filter(function (x) { return x.nx && x.nx.state === 'due'; });
+  var near = all.filter(function (x) { return x.nx && x.nx.state === 'near'; });
+  var list = fltTab === 'due' ? due : (fltTab === 'near' ? near : all);
+  var tabs = FLT_TABS.map(function (t) {
+    var n = t[0] === 'due' ? due.length : (t[0] === 'near' ? near.length : all.length);
+    return '<button type="button" class="flt-tab' + (fltTab === t[0] ? ' on' : '') + '"' +
+      ' data-act="flt-tab" data-t="' + t[0] + '">' + esc(t[1]) + ' <i>' + n + '</i></button>';
+  }).join('');
+
+  var body = list.length
+    ? '<div class="flt-list">' + list.map(fltRowHTML).join('') + '</div>'
+    : '<div class="empty">' + (fltTab === 'due' ? 'مفيش حد مستحق النهاردة.'
+        : fltTab === 'near' ? 'مفيش حد قريب.'
+        : 'لسه مفيش عملاء فلاتر. اضغط "عميل جديد" وابدأ.') + '</div>';
+
+  return '<div class="head"><button class="icon-btn" data-act="back" aria-label="رجوع">→</button>' +
+    '<b>الفلاتر</b>' +
+    '<button class="icon-btn" data-act="nav-flt-add" aria-label="عميل جديد">+</button></div>' +
+    '<div class="flt-tabs">' + tabs + '</div>' +
+    (due.length ? '<button class="btn wa" data-act="flt-wa-all">' +
+      'ابعت للكل — ' + due.length + ' مستحق</button>' : '') +
+    body +
+    '<p class="hint">كل عميل له مراحله وتواريخه. الاستحقاق بيتحسب لوحده من تاريخ آخر تغيير.</p>';
+};
+
+/* ---------- شاشة العميل ---------- */
+function fltStageRowHTML(f, st, editable) {
+  var rec = f.stages[st.k] || { on: false, last: '' };
+  var due = fltDueOf(f, st.k);
+  var days = due ? Math.round((startOfDay(due) - startOfDay(new Date())) / 86400000) : null;
+  var state = days === null ? 'none' : (days <= 0 ? 'due' : (days <= FLT_NEAR ? 'near' : 'later'));
+  var txt = days === null ? '' : (days < 0 ? ('متأخر ' + fltDayWord(-days))
+    : (days === 0 ? 'مستحق النهاردة' : ('باقي ' + fltDayWord(days))));
+  return '<div class="flt-st ' + state + '">' +
+    '<div class="flt-st-top"><b>' + esc(st.name) + '</b>' +
+    '<span class="flt-st-int">' + esc(fltMonthsWord(st.months)) + '</span>' +
+    (txt ? '<span class="flt-chip ' + state + '">' + esc(txt) + '</span>' : '') + '</div>' +
+    (editable
+      ? '<div class="flt-st-in"><input class="flt-date" type="date" data-fdate="' + esc(f.id) + '" data-k="' + st.k + '"' +
+        ' value="' + esc(rec.last) + '" aria-label="تاريخ ' + esc(st.name) + '">' +
+        '<button type="button" class="btn ghost sm" data-act="flt-today" data-id="' + esc(f.id) + '" data-k="' + st.k + '">تم التغيير</button></div>'
+      : '<div class="flt-st-in"><span class="muted">' + (rec.last ? esc(rec.last) : 'مفيش تاريخ') + '</span></div>') +
+    (due ? '<div class="flt-st-due">الاستحقاق: ' + esc(fltDateAr(due)) + '</div>' : '') +
+    '</div>';
+}
+
+VIEWS.filter = function (p) {
+  var f = findFilter(p.id);
+  if (!f) return headHTML('العميل') + '<div class="empty">العميل مش موجود.</div>';
+  var nx = fltNext(f);
+  var keys = fltOnKeys(f);
+  var rows = keys.length
+    ? keys.map(function (k) { return fltStageRowHTML(f, fltStage(k), true); }).join('')
+    : '<div class="empty">العميل ده لسه من غير مراحل. اضغط "تعديل" واختار مراحله.</div>';
+
+  return '<div class="head"><button class="icon-btn" data-act="back" aria-label="رجوع">→</button>' +
+    '<b>' + esc(f.name || 'عميل') + '</b>' +
+    '<button class="icon-btn" data-act="flt-wa" data-id="' + esc(f.id) + '" aria-label="واتساب"' + (nx ? '' : ' disabled') + '>' + FLT_IC + '</button></div>' +
+    '<div class="card flt-head">' +
+    '<div class="flt-nm">' + esc(f.name || 'بدون اسم') + '</div>' +
+    '<div class="muted" dir="ltr">' + esc(f.phone || 'مفيش رقم') + '</div>' +
+    (nx ? '<div class="flt-chip ' + nx.state + ' big">' + esc(fltStageName(nx.k)) + ' · ' + esc(nx.txt) + '</div>'
+        : '<div class="flt-chip none big">مفيش تواريخ</div>') +
+    '<button class="btn wa sm" data-act="flt-wa" data-id="' + esc(f.id) + '"' + (nx ? '' : ' disabled') + '>ابعت واتساب</button>' +
+    '</div>' +
+    '<div class="flt-st-list">' + rows + '</div>' +
+    '<p class="hint">عدّل أي تاريخ بإيدك. "تم التغيير" بيحط النهاردة بس — مفيش حاجة بتتغير لوحدها.</p>' +
+    '<div class="flt-acts">' +
+    '<button class="btn ghost" data-act="nav-flt-add" data-id="' + esc(f.id) + '">تعديل بيانات العميل</button>' +
+    '<button class="btn danger" data-act="flt-del" data-id="' + esc(f.id) + '">امسح العميل</button></div>';
+};
+
+/* ---------- إضافة / تعديل عميل ---------- */
+function fltSetChipsHTML() {
+  return '<div class="flt-seg">' + [3, 5, 7].map(function (n) {
+    return '<button type="button" class="flt-seg-b' + (fdraft.set === n ? ' on' : '') + '"' +
+      ' data-act="flt-set" data-n="' + n + '">' + n + ' مراحل</button>';
+  }).join('') + '</div>';
+}
+
+function fltAddRowHTML(st) {
+  var rec = fdraft.stages[st.k] || { on: false, last: '' };
+  return '<div class="flt-arow' + (rec.on ? ' on' : '') + '" data-rowk="' + st.k + '">' +
+    '<button type="button" class="flt-chk" data-act="flt-toggle" data-k="' + st.k + '"' +
+    ' aria-label="' + esc(st.name) + '">' + (rec.on ? '✓' : '') + '</button>' +
+    '<div class="flt-aname"><b>' + esc(st.name) + '</b><small>' + esc(fltMonthsWord(st.months)) + '</small></div>' +
+    '<input class="flt-date" type="date" data-k="' + st.k + '" value="' + esc(rec.last) + '"' +
+    (rec.on ? '' : ' disabled') + ' aria-label="تاريخ ' + esc(st.name) + '">' +
+    '</div>';
+}
+
+function fltAddNextLine() {
+  var today = startOfDay(new Date());
+  var best = null;
+  fltOnKeys(fdraft).forEach(function (k) {
+    var due = fltDueOf(fdraft, k);
+    if (due && (!best || due < best.due)) best = { k: k, due: due };
+  });
+  if (!best) return '<div class="flt-next muted">حدد المراحل وتواريخها، وهنا هيظهر أقرب استحقاق.</div>';
+  var days = Math.round((startOfDay(best.due) - today) / 86400000);
+  var tail = days < 0 ? ('متأخر ' + fltDayWord(-days)) : (days === 0 ? 'مستحق النهاردة' : ('باقي ' + fltDayWord(days)));
+  return '<div class="flt-next">أقرب استحقاق: <b>' + esc(fltDateAr(best.due)) + '</b> — ' + esc(fltStageName(best.k)) +
+    ' <span class="muted">(' + esc(tail) + ')</span></div>';
+}
+
+VIEWS['filter-add'] = function (p) {
+  var edit = p && p.id ? findFilter(p.id) : null;
+  fdraft = edit ? normalizeFilter(JSON.parse(JSON.stringify(edit)))
+                : normalizeFilter({ set: 7, stages: { 1: { on: true }, 2: { on: true }, 3: { on: true }, 4: { on: true }, 5: { on: true }, 6: { on: true }, 7: { on: true } } });
+  if (!edit) { [1, 2, 3, 4, 5, 6, 7].forEach(function (k) { fdraft.stages[k].on = true; }); }
+
+  return '<div class="head"><button class="icon-btn" data-act="back" aria-label="رجوع">→</button>' +
+    '<b>' + (edit ? 'تعديل عميل' : 'عميل جديد') + '</b><span style="width:40px"></span></div>' +
+    '<div class="card stack">' +
+    '<div class="field"><label for="flt-name">اسم العميل</label>' +
+    '<input id="flt-name" value="' + esc(fdraft.name) + '"></div>' +
+    '<div class="field"><label for="flt-phone">رقم الواتساب</label>' +
+    '<input id="flt-phone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" value="' + esc(fdraft.phone) + '"></div>' +
+    '</div>' +
+    '<div class="card stack">' +
+    '<b style="font-size:14px">المراحل اللي عند العميل</b>' +
+    fltSetChipsHTML() +
+    '<p class="muted" style="margin:0">اختار 3 أو 5 أو 7، وشيل أو رجّع أي مرحلة بنفسك.</p>' +
+    '</div>' +
+    '<div class="flt-ast" id="flt-ast">' + FLT_STAGES.map(fltAddRowHTML).join('') + '</div>' +
+    '<div id="flt-next">' + fltAddNextLine() + '</div>' +
+    '<button class="btn primary" data-act="flt-save"' + (edit ? ' data-id="' + esc(edit.id) + '"' : '') + '>احفظ العميل</button>' +
+    '<p class="hint">التواريخ بتتكتب بإيدك، والميعاد الجاي بيتحسب من تاريخ آخر تغيير + مدة المرحلة.</p>';
+};
+
+AFTER['filter-add'] = function () {
+  $$('#flt-ast .flt-date').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var k = num(inp.getAttribute('data-k'));
+      if (!fdraft.stages[k]) return;
+      fdraft.stages[k].last = fltParse(inp.value) ? inp.value : '';
+      var box = document.getElementById('flt-next');
+      if (box) box.innerHTML = fltAddNextLine();
+    });
+  });
+};
+
+AFTER.filter = function (p) {
+  $$('.flt-date[data-fdate]').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var f = findFilter(inp.getAttribute('data-fdate'));
+      if (!f) return;
+      var k = num(inp.getAttribute('data-k'));
+      if (!f.stages[k]) return;
+      f.stages[k].last = fltParse(inp.value) ? inp.value : '';
+      f.updated_at = Date.now();
+      saveState();
+      fltQueue(f.id);
+      render();
+    });
+  });
+};
+
+/* ---------- ابعت للكل ---------- */
+VIEWS['flt-bulk'] = function () {
+  var due = fltDueList();
+  if (!due.length) return headHTML('ابعت للكل') + '<div class="empty">مفيش حد مستحق دلوقتي.</div>';
+  return '<div class="head"><button class="icon-btn" data-act="back" aria-label="رجوع">→</button>' +
+    '<b>ابعت للكل</b><span style="width:40px"></span></div>' +
+    '<div class="card stack"><b style="font-size:14px">' + due.length + ' عميل مستحق</b>' +
+    '<p class="muted" style="margin:0">كل واحد برسالة لوحده على رقمه. اضغط "افتح كلهم" وواتساب هيفتح واحد ورا التاني.</p>' +
+    '<button class="btn wa" data-act="flt-wa-bulk-go">افتح كلهم على واتساب</button></div>' +
+    '<div class="flt-list">' + due.map(function (x) {
+      return '<div class="flt-row due">' +
+        '<div class="flt-main"><b>' + esc(x.f.name || 'بدون اسم') + '</b>' +
+        '<small class="st-due">' + esc(fltStageName(x.nx.k) + ' · ' + fltShortAr(x.nx.due) + ' · ' + x.nx.txt) + '</small></div>' +
+        '<button type="button" class="flt-wa" data-act="flt-wa" data-id="' + esc(x.f.id) + '" aria-label="واتساب">' + FLT_IC + '</button>' +
+        '</div>';
+    }).join('') + '</div>';
+};
+
+/* ---------- الأفعال ---------- */
+function fltCapture() {
+  if (!fdraft) return;
+  var n = document.getElementById('flt-name');
+  var ph = document.getElementById('flt-phone');
+  if (n) fdraft.name = String(n.value || '');
+  if (ph) fdraft.phone = String(ph.value || '');
+}
+
+function fltQueue(id) {
+  if (!id) return;
+  if (!Array.isArray(S.fqueue)) S.fqueue = [];
+  if (S.fqueue.indexOf(id) === -1) S.fqueue.push(id);
+  saveState();
+  scheduleSync(1200);
+}
+
+function fltPaintRow(k) {
+  var row = document.querySelector('.flt-arow[data-rowk="' + k + '"]');
+  if (!row) return;
+  var rec = fdraft.stages[k] || {};
+  row.className = 'flt-arow' + (rec.on ? ' on' : '');
+  var chk = row.querySelector('.flt-chk');
+  if (chk) chk.textContent = rec.on ? '✓' : '';
+  var inp = row.querySelector('.flt-date');
+  if (inp) { inp.disabled = !rec.on; if (!rec.on) inp.value = ''; }
+}
+
+function fltSaveCustomer(editId) {
+  fltCapture();
+  var name = String(fdraft.name || '').trim();
+  if (!name) { toast('اكتب اسم العميل'); focusEl('flt-name'); return; }
+  var keys = fltOnKeys(fdraft);
+  if (!keys.length) { toast('اختار مرحلة واحدة على الأقل وحط تاريخها'); return; }
+  var f = editId ? findFilter(editId) : null;
+  var rec = normalizeFilter(fdraft);
+  rec.id = editId || rec.id;
+  rec.name = name;
+  rec.phone = String(fdraft.phone || '').trim();
+  rec.updated_at = Date.now();
+  if (f) {
+    var idx = S.filters.indexOf(f);
+    if (idx !== -1) S.filters[idx] = rec;
+  } else {
+    S.filters.push(rec);
+  }
+  saveState();
+  fltQueue(rec.id);
+  fdraft = null;
+  swap('filter', { id: rec.id });
+  toast(f ? 'اتحفظ' : 'العميل اتضاف');
+}
+
+var FILTER_ACTIONS = {
+  'nav-filters': function () { nav('filters'); },
+  'nav-flt-add': function (el) {
+    var id = el && el.getAttribute ? el.getAttribute('data-id') : '';
+    nav('filter-add', id ? { id: id } : {});
+  },
+  'open-flt': function (el) { nav('filter', { id: el.getAttribute('data-id') }); },
+  'flt-tab': function (el) { fltTab = el.getAttribute('data-t') || 'due'; render(); },
+  'flt-set': function (el) {
+    fltCapture();
+    var n = num(el.getAttribute('data-n')) || 7;
+    var on = FLT_SETS[n] || FLT_SETS[7];
+    fdraft.set = n;
+    FLT_STAGES.forEach(function (st) { fdraft.stages[st.k].on = on.indexOf(st.k) !== -1; });
+    $$('.flt-seg-b').forEach(function (b) {
+      b.className = 'flt-seg-b' + (num(b.getAttribute('data-n')) === n ? ' on' : '');
+    });
+    FLT_STAGES.forEach(function (st) { fltPaintRow(st.k); });
+    var box = document.getElementById('flt-next');
+    if (box) box.innerHTML = fltAddNextLine();
+  },
+  'flt-toggle': function (el) {
+    fltCapture();
+    var k = num(el.getAttribute('data-k'));
+    if (!fdraft.stages[k]) return;
+    fdraft.stages[k].on = !fdraft.stages[k].on;
+    fltPaintRow(k);
+    var box = document.getElementById('flt-next');
+    if (box) box.innerHTML = fltAddNextLine();
+  },
+  'flt-today': function (el) {
+    var f = findFilter(el.getAttribute('data-id'));
+    if (!f) return;
+    var k = num(el.getAttribute('data-k'));
+    if (!f.stages[k]) return;
+    f.stages[k].last = fltToday();
+    f.updated_at = Date.now();
+    saveState();
+    fltQueue(f.id);
+    render();
+    toast('اتحط النهاردة');
+  },
+  'flt-save': function (el) {
+    var id = el && el.getAttribute ? el.getAttribute('data-id') : '';
+    fltSaveCustomer(id || '');
+  },
+  'flt-del': function (el) {
+    var f = findFilter(el.getAttribute('data-id'));
+    if (!f) return;
+    if (!window.confirm('تمسح ' + (f.name || 'العميل') + ' من الفلاتر؟')) return;
+    S.filters = S.filters.filter(function (x) { return x.id !== f.id; });
+    S.ftombs[f.id] = Date.now();
+    if (S.fqueue) S.fqueue = S.fqueue.filter(function (x) { return x !== f.id; });
+    saveState();
+    scheduleSync(1200);
+    back();
+    toast('العميل اتمسح');
+  },
+  'flt-wa': function (el) {
+    var f = findFilter(el.getAttribute('data-id'));
+    if (!f) return;
+    var nx = fltNext(f);
+    if (!nx) { toast('مفيش تاريخ للمرحلة'); return; }
+    if (!waNumber(f.phone)) { toast('مفيش رقم واتساب للعميل'); return; }
+    openWa(f.phone, fltWaText(f, nx.k));
+  },
+  'flt-wa-all': function () { nav('flt-bulk'); },
+  'flt-wa-bulk-go': function () {
+    var due = fltDueList();
+    if (!due.length) return;
+    toast('بنفتح واتساب… ابعت الرسالة وارجع');
+    var i = 0;
+    function step() {
+      if (i >= due.length) return;
+      var x = due[i++];
+      openWa(x.f.phone, fltWaText(x.f, x.nx.k));
+      if (i < due.length) setTimeout(step, 900);
+    }
+    step();
+  }
 };
 /* ---------------- الأفعال ---------------- */
 function setVal(id, v) { var el = document.getElementById(id); if (el) el.value = v; }
@@ -2239,6 +2772,10 @@ var ACTIONS = {
 /* أفعال الحساب والمزامنة (بتتعرّف في part7) */
 if (typeof AUTH_ACTIONS !== 'undefined') {
   Object.keys(AUTH_ACTIONS).forEach(function (k) { ACTIONS[k] = AUTH_ACTIONS[k]; });
+}
+/* أفعال الفلاتر (بتتعرّف في part8) */
+if (typeof FILTER_ACTIONS !== 'undefined') {
+  Object.keys(FILTER_ACTIONS).forEach(function (k) { ACTIONS[k] = FILTER_ACTIONS[k]; });
 }
 
 /* ---------------- الأحداث ---------------- */
