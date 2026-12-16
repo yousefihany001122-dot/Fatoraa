@@ -1,10 +1,10 @@
-/* فواتير المعرض — نسخة 2.4
+/* فواتير المعرض — نسخة 2.5
    بناء من الأول: شاشة واحدة بس في الـ DOM في أي لحظة، ومكدس تنقّل حقيقي. */
 'use strict';
 
-var VERSION = '2.4';
+var VERSION = '2.5';
 var KEY = 'fawatery.v1';
-var PTS_PER_100 = 5, PTS_TARGET = 500, AC_LIMIT = 6;
+var LOY_NEED = 5, LOY_PCT = 10, LOY_CAP = 300, AC_LIMIT = 6;
 var CURRENCY = 'ج.م';
 var DEFAULT_SELLERS = ['يوسف', 'أ. هاني', 'محمد'];
 var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -34,7 +34,6 @@ function esc(s) {
 function num(n) { var v = Number(n); return isFinite(v) ? v : 0; }
 function fmt(n) { return nf.format(Math.round(num(n) * 100) / 100); }
 function money(n) { return fmt(n) + ' ' + CURRENCY; }
-function roundPts(n) { return Math.round(num(n) * 10) / 10; }
 
 function toNum(v) {
   var s = String(v == null ? '' : v).trim();
@@ -108,7 +107,6 @@ function blankState() {
     shop: '', phone: '',
     sellers: DEFAULT_SELLERS.slice(), lastSeller: DEFAULT_SELLERS[0],
     invoices: [], seq: 0,
-    redeemed: {}, alerted: {},
     sync: { lastSync: 0 }, queue: [], tombstones: {}
   };
 }
@@ -126,6 +124,7 @@ function normalizeInvoice(v) {
     items: items,
     total: num(v.total) || items.reduce(function (a, it) { return a + it.price * it.qty; }, 0),
     mfg: num(v.mfg),
+    disc: Math.max(0, num(v.disc)),
     ts: num(v.ts) || Date.now(),
     seller: String(v.seller || ''),
     pay: v.pay === 'credit' ? 'credit' : 'cash',
@@ -147,8 +146,6 @@ function normalize(d) {
   if (typeof d.lastSeller === 'string' && d.lastSeller) s.lastSeller = d.lastSeller;
   s.invoices = Array.isArray(d.invoices) ? d.invoices.map(normalizeInvoice) : [];
   s.seq = num(d.seq) || s.invoices.length;
-  if (d.redeemed && typeof d.redeemed === 'object') s.redeemed = d.redeemed;
-  if (d.alerted && typeof d.alerted === 'object') s.alerted = d.alerted;
   if (d.sync && typeof d.sync.lastSync === 'number') s.sync.lastSync = d.sync.lastSync;
   if (Array.isArray(d.queue)) s.queue = d.queue.filter(function (x) { return typeof x === 'string'; });
   if (d.tombstones && typeof d.tombstones === 'object') s.tombstones = d.tombstones;
@@ -205,18 +202,35 @@ function idbGet(k) {
 
 /* ---------------- حساب الفاتورة ---------------- */
 function mfgOf(inv) { return Math.max(0, num(inv && inv.mfg)); }
-function grand(inv) { return num(inv && inv.total) + mfgOf(inv); }
+function discOf(inv) { return Math.max(0, num(inv && inv.disc)); }
+function grossOf(inv) { return num(inv && inv.total) + mfgOf(inv); }
+function grand(inv) { return Math.max(0, grossOf(inv) - discOf(inv)); }
 function itemsTotal(inv) {
   return (inv.items || []).reduce(function (a, it) { return a + num(it.price) * num(it.qty); }, 0);
 }
 function custKey(inv) { return normPhone(inv && inv.cphone) || ('n:' + normName(inv && inv.customer)); }
-function ptsOf(inv) { return grand(inv) / 100 * PTS_PER_100; }
+/* ---------- الولاء: كل 5 فواتير مدفوعة = خصم 10% بحد أقصى 300 ---------- */
+function isPaid(inv) { return !!inv && inv.pay !== 'credit'; }
 
-function earnedPoints(key) {
-  return S.invoices.reduce(function (a, inv) { return custKey(inv) === key ? a + ptsOf(inv) : a; }, 0);
+/* عداد العميل = الفواتير المدفوعة بعد آخر فاتورة اتاخد عليها خصم */
+function paidCountFor(key) {
+  if (!key) return 0;
+  var last = 0;
+  S.invoices.forEach(function (inv) {
+    if (custKey(inv) === key && discOf(inv) > 0) last = Math.max(last, num(inv.ts));
+  });
+  return S.invoices.filter(function (inv) {
+    return custKey(inv) === key && isPaid(inv) && num(inv.ts) > last;
+  }).length;
 }
-function balancePoints(key) {
-  return roundPts(earnedPoints(key) - num(S.redeemed && S.redeemed[key]));
+function isDue(key) { return paidCountFor(key) >= LOY_NEED; }
+function discFor(gross) { return Math.min(LOY_CAP, Math.round(num(gross) * LOY_PCT) / 100); }
+function loyWords(n) {
+  var left = LOY_NEED - num(n);
+  if (left <= 0) return 'العميل ده كمل ' + LOY_NEED + ' فواتير — خصم 10% لحد 300 جنيه';
+  if (left === 1) return 'فاضلك فاتورة واحدة وتاخد خصم 10%';
+  if (left === 2) return 'فاضلك فاتورتين وتاخد خصم 10%';
+  return 'فاضلك ' + left + ' فواتير وتاخد خصم 10%';
 }
 
 /* العملاء: آخر اسم ورقم لكل عميل من الفواتير */
@@ -383,7 +397,7 @@ VIEWS.home = function () {
     '<button class="btn ghost" data-act="nav-week">الأسبوع</button>' +
     '<button class="btn ghost" data-act="nav-stats">الإحصائيات</button></div>';
   html += '<div class="row2">' +
-    '<button class="btn ghost" data-act="nav-cust">العملاء والنقط</button>' +
+    '<button class="btn ghost" data-act="nav-cust">العملاء</button>' +
     '<button class="btn ghost" data-act="nav-settings">الإعدادات</button></div>';
   html += '<p class="hint">كل حاجة محفوظة على الموبايل.</p>';
   return html;
@@ -401,7 +415,7 @@ VIEWS.invoices = function () {
 /* ---------------- 3) الفاتورة (جديدة / تعديل) ---------------- */
 function blankDraft() {
   return { id: null, no: 0, ts: 0, customer: '', cphone: '', seller: S.lastSeller || S.sellers[0] || '',
-           pay: 'cash', mfg: '', items: [{ name: '', qty: '1', price: '' }] };
+           pay: 'cash', mfg: '', disc: 0, discOn: false, items: [{ name: '', qty: '1', price: '' }] };
 }
 
 function draftFrom(inv) {
@@ -410,6 +424,7 @@ function draftFrom(inv) {
     seller: inv.seller || S.lastSeller || '',
     pay: inv.pay === 'credit' ? 'credit' : 'cash',
     mfg: mfgOf(inv) ? String(mfgOf(inv)) : '',
+    disc: discOf(inv), discOn: discOf(inv) > 0,
     items: (inv.items || []).map(function (it) {
       return { name: it.name || '', qty: String(it.qty || 1), price: it.price ? String(it.price) : '' };
     })
@@ -447,10 +462,10 @@ VIEWS.form = function () {
     '<div class="ac" id="ac" hidden></div></div>';
   html += '<div class="field"><label for="f-phone">واتساب العميل</label>' +
     '<input id="f-phone" data-f="cphone" inputmode="tel" value="' + esc(draft.cphone) + '" placeholder="01xxxxxxxxx" autocomplete="off"></div>';
-  html += '<div class="pts" id="pts" hidden>' +
-    '<div class="pts-top"><span id="pts-name">نقط العميل</span><b id="pts-val">0 من ' + PTS_TARGET + '</b></div>' +
-    '<div class="bar"><i id="pts-bar" style="width:0%"></i></div>' +
-    '<div class="pts-sub" id="pts-sub"></div></div>';
+  html += '<div class="loy" id="loy" hidden>' +
+    '<div class="loy-top"><span id="loy-txt"></span></div>' +
+    '<div class="loy-sub" id="loy-sub" hidden></div>' +
+    '<button type="button" class="chip loy-chip" id="loy-btn" data-act="toggle-disc" hidden>طبّق الخصم</button></div>';
   html += '<div><div class="items-head"><b>الدفع</b></div>' +
     '<div class="chips">' +
     '<button type="button" class="chip' + (draft.pay !== 'credit' ? ' on' : '') + '" data-act="pick-pay" data-v="cash">نقدي</button>' +
@@ -464,6 +479,7 @@ VIEWS.form = function () {
   html += '<div class="totals">' +
     '<div class="trow"><span>إجمالي البضاعة</span><b id="t-sub">0 ' + CURRENCY + '</b></div>' +
     '<div class="trow" id="t-mfg-row" hidden><span>المصنعية</span><b id="t-mfg">0 ' + CURRENCY + '</b></div>' +
+    '<div class="trow" id="t-disc-row" hidden><span>خصم</span><b id="t-disc">0 ' + CURRENCY + '</b></div>' +
     '<div class="tdiv"></div>' +
     '<div class="tgrand"><span>الإجمالي المطلوب</span><b id="t-grand">0 ' + CURRENCY + '</b></div></div>';
   html += '<button class="btn primary" type="submit" id="f-save">' + (editing ? 'حفظ التعديل' : 'اعمل الفاتورة') + '</button>';
@@ -473,8 +489,8 @@ VIEWS.form = function () {
 };
 
 AFTER.form = function () {
+  updateLoyalty();
   updateTotals();
-  updatePts();
 };
 
 /* ---------------- 4) معاينة الفاتورة ---------------- */
@@ -486,6 +502,7 @@ VIEWS.invoice = function (p) {
     '<div class="shot"><img id="inv-img" alt="الفاتورة"></div>' +
     '<div class="stack">' +
     '<button class="btn wa" data-act="share-inv" data-id="' + esc(inv.id) + '">ابعتها على واتساب</button>' +
+    (inv.pay === 'credit' ? '<button class="btn ghost" data-act="mark-paid" data-id="' + esc(inv.id) + '">✓ علّم إنها اتدفعت</button>' : '') +
     '<div class="row2">' +
     '<button class="btn ghost" data-act="edit-inv" data-id="' + esc(inv.id) + '">عدّل الفاتورة</button>' +
     '<button class="btn danger" data-act="del-inv" data-id="' + esc(inv.id) + '">امسح الفاتورة</button></div>' +
@@ -658,31 +675,31 @@ VIEWS.stats = function () {
     '<button class="btn ghost" data-act="nav-home">الفواتير</button></div>';
 };
 
-/* ---------------- 8) العملاء والنقط ---------------- */
+/* ---------------- 8) العملاء ---------------- */
 VIEWS.cust = function () {
   var list = customerIndex().map(function (c) {
-    c.points = balancePoints(c.key);
+    c.paid = paidCountFor(c.key);
+    c.due = c.paid >= LOY_NEED;
     return c;
-  }).sort(function (a, b) { return b.points - a.points || b.ts - a.ts; });
+  }).sort(function (a, b) {
+    return (b.due ? 1 : 0) - (a.due ? 1 : 0) || b.paid - a.paid || b.ts - a.ts;
+  });
 
-  var html = headHTML('العملاء والنقط');
+  var html = headHTML('العملاء');
   if (!list.length) {
     return html + '<div class="empty">لسه مفيش عملاء. أول فاتورة بتضيف العميل هنا لوحده.</div>' +
-      '<p class="hint">5 نقط لكل 100 ج.م. لما العميل يوصل ' + PTS_TARGET + ' نقطة بيظهر تنبيه إنه يستاهل مكافأة.</p>';
+      '<p class="hint">كل 5 فواتير مدفوعة للعميل بتديله خصم 10% على الفاتورة اللي بعدها، بحد أقصى 300 ج.م.</p>';
   }
   html += '<div class="cust">' + list.map(function (c) {
-    var pct = Math.min(100, c.points / PTS_TARGET * 100);
-    var hit = c.points >= PTS_TARGET;
     return '<div class="cust-row">' +
       '<div class="cust-top"><span class="cust-name">' + esc(c.name || 'بدون اسم') +
-      (hit ? '<span class="badge">مكافأة جاهزة</span>' : '') + '</span>' +
-      '<span class="cust-pts"><b>' + esc(fmt(roundPts(c.points))) + '</b> من ' + PTS_TARGET + '</span></div>' +
+      (c.due ? '<span class="badge">خصم جاهز</span>' : '') + '</span>' +
+      '<span class="cust-cnt">' + esc(fmt(c.paid)) + ' من ' + LOY_NEED + '</span></div>' +
       '<div class="cust-meta">' + esc(c.phone || 'مفيش رقم') + ' · ' + esc(invoicesWord(c.count)) + ' · ' + esc(money(c.total)) + '</div>' +
-      '<div class="bar"><i style="width:' + pct.toFixed(0) + '%"></i></div>' +
-      '<div class="cust-actions"><button class="btn ghost sm" data-act="reset-pts" data-key="' + esc(c.key) + '" data-name="' + esc(c.name) + '">صفّر النقط</button></div>' +
+      '<div class="cust-loy">' + esc(loyWords(c.paid)) + '</div>' +
       '</div>';
   }).join('') + '</div>';
-  html += '<p class="hint">5 نقط لكل 100 ج.م. لما العميل يوصل ' + PTS_TARGET + ' نقطة بيظهر تنبيه إنه يستاهل مكافأة، وبعد ما تصرفها اضغط "صفّر النقط".</p>';
+  html += '<p class="hint">كل 5 فواتير مدفوعة للعميل بتديله خصم 10% على الفاتورة اللي بعدها، بحد أقصى 300 ج.م. الفاتورة الآجلة مش بتتحسب غير لما تتعلّم مدفوعة.</p>';
   return html;
 };
 
@@ -940,8 +957,10 @@ function invoiceImage(inv) {
     return { name: it.name, qty: num(it.qty), price: num(it.price), amount: num(it.price) * num(it.qty) };
   });
   var mfg = mfgOf(inv);
+  var disc = Math.min(grossOf(inv), discOf(inv));
   var rows = items.slice();
   if (mfg > 0) rows.push({ name: 'مصنعية', qty: 1, price: mfg, amount: mfg });
+  if (disc > 0) rows.push({ name: 'خصم', qty: '', price: '', amount: -disc, isDisc: true });
   var N = Math.max(13, rows.length + 3);
   var total = rows.reduce(function (a, r) { return a + r.amount; }, 0);
 
@@ -1065,7 +1084,8 @@ function invoiceImage(inv) {
     txt(ctx, row.name, (x1 + R) / 2, ry, { weight: '700', size: dSz, color: INV.ink, align: 'center', maxWidth: cw[0] - 24, base: 'alphabetic' });
     txt(ctx, row.qty ? fmt(row.qty) : '', x1 - cw[1] / 2, ry, { weight: '600', size: 13.5, color: INV.ink, align: 'center', base: 'alphabetic' });
     txt(ctx, row.price ? fmt(row.price) : '', x2 - cw[2] / 2, ry, { weight: '600', size: 13.5, color: INV.ink, align: 'center', base: 'alphabetic' });
-    txt(ctx, row.amount ? fmt(row.amount) : '', x3 - cw[3] / 2, ry, { weight: '800', size: 14, color: INV.navy, align: 'center', base: 'alphabetic' });
+    var amtTxt = row.amount ? (row.amount < 0 ? '− ' + fmt(-row.amount) : fmt(row.amount)) : '';
+    txt(ctx, amtTxt, x3 - cw[3] / 2, ry, { weight: '800', size: 14, color: row.isDisc ? '#B42318' : INV.navy, align: 'center', base: 'alphabetic' });
   }
 
   /* خطوط الأعمدة والإطار */
@@ -1128,17 +1148,28 @@ function setVal(id, v) { var el = document.getElementById(id); if (el) el.value 
 function focusEl(id) { var el = document.getElementById(id); if (el) { try { el.focus(); } catch (e) {} } }
 
 /* ---------- الفورم ---------- */
-function updateTotals() {
+function draftSub() {
   var sub = 0;
   (draft.items || []).forEach(function (it) { sub += toNum(it.price) * (toNum(it.qty) || 1); });
+  return sub;
+}
+function draftGross() { return draftSub() + Math.max(0, toNum(draft.mfg)); }
+
+function updateTotals() {
+  var sub = draftSub();
   var mfg = Math.max(0, toNum(draft.mfg));
-  var g = sub + mfg;
+  var disc = Math.max(0, Math.min(sub + mfg, num(draft.disc)));
+  var g = Math.max(0, sub + mfg - disc);
   var a = document.getElementById('t-sub');
   if (a) a.textContent = money(sub);
   var row = document.getElementById('t-mfg-row');
   if (row) row.hidden = !(mfg > 0);
   var b = document.getElementById('t-mfg');
   if (b) b.textContent = money(mfg);
+  var drow = document.getElementById('t-disc-row');
+  if (drow) drow.hidden = !(disc > 0);
+  var dd = document.getElementById('t-disc');
+  if (dd) dd.textContent = '− ' + money(disc);
   var c = document.getElementById('t-grand');
   if (c) c.textContent = money(g);
 }
@@ -1170,42 +1201,57 @@ function rowInput(el) {
     var it = draft.items[i];
     if (String(it.name || '').trim() || toNum(it.price) > 0) appendRow();
   }
+  updateLoyalty();
   updateTotals();
-  if (k === 'name' || k === 'price') updatePts();
 }
 
 function rowDelete(i) {
   if (draft.items.length <= 1) { draft.items = [{ name: '', qty: '1', price: '' }]; }
   else { draft.items.splice(i, 1); }
   renumberRows();
+  updateLoyalty();
   updateTotals();
 }
 
-function updatePts() {
-  var box = document.getElementById('pts');
-  if (!box) return;
-  var name = String(draft.customer || '').trim();
-  var phone = String(draft.cphone || '').trim();
-  if (!name && !phone) { box.hidden = true; return; }
-  var key = normPhone(phone) || ('n:' + normName(name));
-  var bal = balancePoints(key);
-  var sub = 0;
-  (draft.items || []).forEach(function (it) { sub += toNum(it.price) * (toNum(it.qty) || 1); });
-  var add = (sub + Math.max(0, toNum(draft.mfg))) / 100 * PTS_PER_100;
-  var pct = Math.min(100, (bal + add) / PTS_TARGET * 100);
-  box.hidden = false;
-  var nm = document.getElementById('pts-name');
-  if (nm) nm.textContent = 'نقط ' + (name || 'العميل');
-  var vl = document.getElementById('pts-val');
-  if (vl) vl.textContent = fmt(roundPts(bal + add)) + ' من ' + PTS_TARGET;
-  var bar = document.getElementById('pts-bar');
-  if (bar) bar.style.width = pct.toFixed(0) + '%';
-  var sb = document.getElementById('pts-sub');
-  if (sb) {
-    sb.textContent = (bal + add) >= PTS_TARGET
-      ? 'وصل لحد المكافأة — يستاهل مكافأة 🎉'
-      : 'فاضل ' + fmt(roundPts(PTS_TARGET - bal - add)) + ' نقطة للمكافأة';
+/* شريط الولاء في الفورم: بيان الخصم + مفتاح التطبيق، أو تقدّم العميل بالكلام */
+function draftKey() {
+  if (!draft) return '';
+  var phone = normPhone(draft.cphone);
+  if (phone) return phone;
+  var name = normName(draft.customer);
+  return name ? ('n:' + name) : '';
+}
+
+function updateLoyalty() {
+  var box = document.getElementById('loy');
+  if (!box || !draft) return;
+  var key = draftKey();
+  if (!key) {
+    draft.disc = 0; draft.discOn = false;
+    box.hidden = true;
+    return;
   }
+  var n = paidCountFor(key);
+  var due = isDue(key) || !!(draft.id && num(draft.disc) > 0);
+  box.hidden = false;
+  if (!due) draft.discOn = false;
+  draft.disc = draft.discOn ? discFor(draftGross()) : 0;
+  var t = document.getElementById('loy-txt');
+  var sub = document.getElementById('loy-sub');
+  var btn = document.getElementById('loy-btn');
+  if (t) t.textContent = due
+    ? 'العميل ده كمل ' + LOY_NEED + ' فواتير — خصم 10% لحد 300 جنيه'
+    : loyWords(n);
+  if (sub) {
+    sub.hidden = !(due && draft.disc > 0);
+    sub.textContent = (due && draft.disc > 0) ? 'الخصم المطبّق ' + money(draft.disc) : '';
+  }
+  if (btn) {
+    btn.hidden = !due;
+    btn.textContent = draft.discOn ? 'الخصم مطبّق ✓' : 'طبّق الخصم';
+    btn.className = 'chip loy-chip' + (draft.discOn ? ' on' : '');
+  }
+  box.className = 'loy' + (due ? ' due' : '');
 }
 
 function hideAC() {
@@ -1250,7 +1296,8 @@ function pickCustomer(i) {
   setVal('f-cust', draft.customer);
   setVal('f-phone', draft.cphone);
   hideAC();
-  updatePts();
+  updateLoyalty();
+  updateTotals();
   focusEl('f-cust');
 }
 
@@ -1271,14 +1318,24 @@ function saveDraft() {
   var now = Date.now();
   var inv = draft.id ? findInvoice(draft.id) : null;
 
+  /* الخصم: بيتحسب من البضاعة + المصنعية، 10% بحد أقصى 300 */
+  var gross = total + mfg;
+  var disc = 0;
+  if (draft.discOn) {
+    var dkey = custKey({ cphone: phone, customer: cust });
+    if (isDue(dkey) || (draft.id && num(draft.disc) > 0)) disc = discFor(gross);
+  }
+  disc = Math.max(0, Math.min(gross, disc));
+
   if (inv) {
     inv.customer = cust; inv.cphone = phone; inv.items = items;
-    inv.total = total; inv.mfg = mfg; inv.seller = draft.seller || ''; inv.pay = draft.pay || 'cash'; inv.updated_at = now;
+    inv.total = total; inv.mfg = mfg; inv.disc = disc; inv.seller = draft.seller || '';
+    inv.pay = draft.pay || 'cash'; inv.updated_at = now;
   } else {
     var maxNo = S.invoices.reduce(function (m, x) { return Math.max(m, num(x.no)); }, 0);
     inv = {
       id: uid(), no: Math.max(999, maxNo) + 1, customer: cust, cphone: phone, items: items,
-      total: total, mfg: mfg, ts: now, seller: draft.seller || '', pay: draft.pay || 'cash',
+      total: total, mfg: mfg, disc: disc, ts: now, seller: draft.seller || '', pay: draft.pay || 'cash',
       shop: S.shop, sphone: S.phone, updated_at: now
     };
     S.invoices.push(inv);
@@ -1287,15 +1344,7 @@ function saveDraft() {
   if (draft.seller) S.lastSeller = draft.seller;
   saveState();
 
-  var key = custKey(inv), bal = balancePoints(key);
-  if (bal >= PTS_TARGET && !(S.alerted && S.alerted[key])) {
-    S.alerted = S.alerted || {};
-    S.alerted[key] = true;
-    saveState();
-    toast('🎉 ' + cust + ' وصل ' + fmt(bal) + ' نقطة — يستاهل مكافأة');
-  } else {
-    toast(inv.no ? 'الفاتورة اتحفظت' : 'اتحفظ');
-  }
+  toast(disc > 0 ? 'الفاتورة اتحفظت — خصم ' + money(disc) : 'الفاتورة اتحفظت');
   var wasEdit = !!draft.id;
   draft = null;
   if (wasEdit && stack.length) {
@@ -1447,16 +1496,21 @@ var ACTIONS = {
   'week-prev': function () { ui.weekOffset -= 1; render(); },
   'week-next': function () { ui.weekOffset += 1; render(); },
 
-  'reset-pts': function (el) {
-    var key = el.getAttribute('data-key');
-    var name = el.getAttribute('data-name') || 'العميل';
-    if (!window.confirm('تصفّر نقط ' + name + '؟')) return;
-    S.redeemed = S.redeemed || {};
-    S.redeemed[key] = roundPts(earnedPoints(key));
-    if (S.alerted) delete S.alerted[key];
+  'toggle-disc': function () {
+    if (!draft) return;
+    draft.discOn = !draft.discOn;
+    updateLoyalty();
+    updateTotals();
+  },
+
+  'mark-paid': function (el) {
+    var inv = findInvoice(el.getAttribute('data-id'));
+    if (!inv || inv.pay !== 'credit') return;
+    inv.pay = 'cash';
+    inv.updated_at = Date.now();
     saveState();
     render();
-    toast('نقط ' + name + ' اتصفّرت');
+    toast('اتعلّمت مدفوعة');
   },
 
   'save-cfg': function () {
@@ -1536,9 +1590,9 @@ function onFieldInput(el) {
     return;
   }
   if (!draft) return;
-  if (f === 'customer') { draft.customer = el.value; renderAC(el.value); updatePts(); }
-  else if (f === 'cphone') { draft.cphone = el.value; updatePts(); }
-  else if (f === 'mfg') { draft.mfg = el.value; updateTotals(); updatePts(); }
+  if (f === 'customer') { draft.customer = el.value; renderAC(el.value); updateLoyalty(); updateTotals(); }
+  else if (f === 'cphone') { draft.cphone = el.value; updateLoyalty(); updateTotals(); }
+  else if (f === 'mfg') { draft.mfg = el.value; updateLoyalty(); updateTotals(); }
 }
 
 function onDocInput(e) {
