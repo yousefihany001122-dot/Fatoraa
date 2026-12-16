@@ -1,8 +1,8 @@
-/* فواتير المعرض — نسخة 2.7
+/* فواتير المعرض — نسخة 2.8
    بناء من الأول: شاشة واحدة بس في الـ DOM في أي لحظة، ومكدس تنقّل حقيقي. */
 'use strict';
 
-var VERSION = '2.7';
+var VERSION = '2.8';
 var KEY = 'fawatery.v1';
 var LOY_NEED = 5, LOY_PCT = 10, LOY_CAP = 500, AC_LIMIT = 6;
 var CURRENCY = 'ج.م';
@@ -107,7 +107,7 @@ function blankState() {
     shop: '', phone: '',
     sellers: DEFAULT_SELLERS.slice(), lastSeller: DEFAULT_SELLERS[0],
     invoices: [], seq: 0,
-    sync: { lastSync: 0 }, queue: [], tombstones: {}
+    sync: { lastSync: 0, settingsTs: 0, settingsDirty: false }, queue: [], tombstones: {}
   };
 }
 
@@ -147,6 +147,8 @@ function normalize(d) {
   s.invoices = Array.isArray(d.invoices) ? d.invoices.map(normalizeInvoice) : [];
   s.seq = num(d.seq) || s.invoices.length;
   if (d.sync && typeof d.sync.lastSync === 'number') s.sync.lastSync = d.sync.lastSync;
+  if (d.sync && typeof d.sync.settingsTs === 'number') s.sync.settingsTs = d.sync.settingsTs;
+  if (d.sync && d.sync.settingsDirty) s.sync.settingsDirty = true;
   if (Array.isArray(d.queue)) s.queue = d.queue.filter(function (x) { return typeof x === 'string'; });
   if (d.tombstones && typeof d.tombstones === 'object') s.tombstones = d.tombstones;
   return s;
@@ -395,7 +397,7 @@ VIEWS.setup = function () {
     '<input id="set-phone" data-f="phone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel" value="' + esc(S.phone) + '"></div>' +
     '<button class="btn primary" data-act="setup-save">يلا نبدأ</button>' +
     '</div></div>' +
-    '<p class="hint">مش بنسألك على إيميل ولا باسورد. بياناتك على جهازك بس.</p>';
+    '<p class="hint">بياناتك بتتحفظ على جهازك. ولو عايز تتزامن على موبايل تاني، سجّل دخولك من الإعدادات.</p>';
 };
 
 /* ---------------- 2) الرئيسية ---------------- */
@@ -557,6 +559,7 @@ VIEWS.home = function () {
     stats +
     '<div class="hbanner"><span class="hbanner-ic">' + HBANNER_IC + '</span>' +
     '<span class="hbanner-tx">' + esc(banner) + '</span></div>' +
+    (signedIn() ? '<div class="sync-pill" id="sync-pill"><span id="sync-line">' + esc(syncLineText()) + '</span></div>' : '') +
     '<div class="hgrid">' + cards + '</div>' +
     HWAVE_BOT + '</div>';
 };
@@ -883,6 +886,15 @@ VIEWS.settings = function () {
     '<div class="field"><label for="cfg-phone">رقم واتساب</label><input id="cfg-phone" data-f="cfg-phone" inputmode="tel" value="' + esc(S.phone) + '"></div>' +
     '<div class="field"><label for="cfg-sellers">أسماء الباعين (افصل بينهم بفاصلة)</label><input id="cfg-sellers" data-f="cfg-sellers" value="' + esc((S.sellers || []).join('، ')) + '"></div>' +
     '<button class="btn primary" data-act="save-cfg">حفظ</button></div>' +
+    '<div class="card stack"><b style="font-size:14px">الحساب والمزامنة</b>' +
+    (signedIn()
+      ? '<p class="muted" style="margin:0">داخل بحساب <b dir="ltr" style="display:inline-block">' + esc(authEmail()) + '</b></p>' +
+        '<p class="muted" style="margin:0" id="acct-state">' + esc(syncLineText()) + '</p>' +
+        '<button class="btn ghost" data-act="sync-now">مزامنة الآن</button>' +
+        '<button class="btn ghost" data-act="sign-out">تسجيل الخروج</button>'
+      : '<p class="muted" style="margin:0">سجّل دخولك علشان فواتيرك وعملاءك يتزامنوا على أكتر من موبايل.</p>' +
+        '<button class="btn primary" data-act="nav-login">تسجيل الدخول</button>') +
+    '</div>' +
     '<div class="card stack"><b style="font-size:14px">تثبيت التطبيق</b>' +
     '<p class="muted" style="margin:0">لو مش مثبّت: من قائمة المتصفح (الثلاث نقط) اختار "تثبيت التطبيق" أو "إضافة للشاشة الرئيسية".</p>' +
     '<button class="btn ghost sm" data-act="install" id="btn-install" hidden>ثبّت التطبيق</button></div>' +
@@ -891,7 +903,7 @@ VIEWS.settings = function () {
     '<button class="btn ghost" data-act="backup">نسخة احتياطية</button>' +
     '<button class="btn ghost" data-act="restore">استرجاع نسخة</button>' +
     '<input type="file" id="restore-file" accept="application/json,.json" hidden></div>' +
-    '<div class="note">كل حاجة محفوظة على الموبايل ده، ومفيش حسابات ولا إنترنت. خد نسخة احتياطية كل فترة.</div>' +
+    '<div class="note">بياناتك محفوظة على الموبايل ده، ولو مسجّل دخول بتتزامن كمان على حسابك. خد نسخة احتياطية كل فترة.</div>' +
     '<button class="btn danger" data-act="wipe">مسح كل البيانات</button>' +
     '<p class="foot">فواتير المعرض · نسخة ' + VERSION + '</p>';
 };
@@ -1317,6 +1329,461 @@ function invoiceImage(inv) {
 
   return o.c.toDataURL('image/png');
 }
+/* ---------------- الحساب والمزامنة (نسخة 2.8) ----------------
+   تسجيل دخول بإيميل وباسورد + مزامنة سحابية على مشروع Supabase بتاعه.
+   التصميم: الشغل المحلي هو الأصل. المزامنة بتحصل في الخلفية ومبتوقفش الشاشة أبدًا. */
+
+var SB_URL = 'https://jwckerbvymiybvdlylkx.supabase.co';
+var SB_KEY = 'sb_publishable_EKlH1gmAr5JsK3w4pV1vOQ_xXyEV14c';
+var AUTH_KEY = 'fawatery.auth';
+var SB_TIMEOUT = 12000;
+
+/* حالة المزامنة للعرض بس */
+var syncState = { status: 'idle', busy: false, at: 0 };
+/* idle | syncing | ok | offline | error | auth */
+
+function readAuth() {
+  try {
+    var raw = localStorage.getItem(AUTH_KEY);
+    if (!raw) return null;
+    var a = JSON.parse(raw);
+    return (a && a.access_token) ? a : null;
+  } catch (e) { return null; }
+}
+function saveAuth(a) { try { localStorage.setItem(AUTH_KEY, JSON.stringify(a)); } catch (e) {} }
+function clearAuth() { try { localStorage.removeItem(AUTH_KEY); } catch (e) {} }
+function signedIn() { return !!readAuth(); }
+function authEmail() { var a = readAuth(); return a ? String(a.email || '') : ''; }
+
+function netError() { var e = new Error('offline'); e.kind = 'offline'; return e; }
+function authError() { var e = new Error('auth'); e.kind = 'auth'; return e; }
+
+/* ---------- الشبكة ---------- */
+function sbRequest(path, opts) {
+  opts = opts || {};
+  if (navigator.onLine === false) return Promise.reject(netError());
+  var headers = { apikey: SB_KEY };
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  if (opts.token) headers.Authorization = 'Bearer ' + opts.token;
+  if (opts.prefer) headers.Prefer = opts.prefer;
+  var init = { method: opts.method || 'GET', headers: headers, cache: 'no-store' };
+  if (opts.body) init.body = JSON.stringify(opts.body);
+  var timer = null;
+  if (typeof AbortController !== 'undefined') {
+    var ctrl = new AbortController();
+    init.signal = ctrl.signal;
+    timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, SB_TIMEOUT);
+  }
+  return fetch(SB_URL + path, init).then(function (res) {
+    if (timer) clearTimeout(timer);
+    return res.text().then(function (txt) {
+      var body = null;
+      try { body = txt ? JSON.parse(txt) : null; } catch (e) { body = txt; }
+      return { ok: res.ok, status: res.status, body: body };
+    });
+  }, function () {
+    if (timer) clearTimeout(timer);
+    throw netError();
+  });
+}
+
+/* ---------- الدخول ---------- */
+function authFromBody(b, fallbackEmail, fallbackRefresh) {
+  return {
+    access_token: String(b.access_token || ''),
+    refresh_token: String(b.refresh_token || fallbackRefresh || ''),
+    expires_at: Date.now() + (num(b.expires_in) || 3600) * 1000 - 5000,
+    email: (b.user && b.user.email) || fallbackEmail || '',
+    uid: (b.user && b.user.id) || ''
+  };
+}
+
+function signIn(email, password) {
+  return sbRequest('/auth/v1/token?grant_type=password', {
+    method: 'POST', body: { email: email, password: password }
+  }).then(function (r) {
+    if (!r.ok) {
+      var b = r.body || {};
+      var e = new Error('signin');
+      e.status = r.status;
+      e.code = String(b.error_code || b.error || b.msg || '');
+      if (r.status === 400 || r.status === 401) e.kind = 'creds';
+      else if (r.status === 429) e.kind = 'throttle';
+      else e.kind = 'other';
+      throw e;
+    }
+    var a = authFromBody(r.body || {}, email);
+    if (!a.access_token) { var x = new Error('signin'); x.kind = 'other'; throw x; }
+    saveAuth(a);
+    return a;
+  });
+}
+
+function refreshSession() {
+  var a = readAuth();
+  if (!a || !a.refresh_token) return Promise.reject(authError());
+  return sbRequest('/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST', body: { refresh_token: a.refresh_token }
+  }).then(function (r) {
+    if (!r.ok) { clearAuth(); throw authError(); }
+    var next = authFromBody(r.body || {}, a.email, a.refresh_token);
+    if (!next.access_token) { clearAuth(); throw authError(); }
+    saveAuth(next);
+    return next;
+  });
+}
+
+function ensureToken() {
+  var a = readAuth();
+  if (!a || !a.access_token) return Promise.reject(authError());
+  if (num(a.expires_at) - Date.now() > 60000) return Promise.resolve(a.access_token);
+  return refreshSession().then(function (n) { return n.access_token; });
+}
+
+function apiFetch(path, opts) {
+  opts = opts || {};
+  return ensureToken().then(function (tok) {
+    return sbRequest(path, { method: opts.method || 'GET', body: opts.body, prefer: opts.prefer, token: tok })
+      .then(function (r) {
+        if (r.status !== 401) return r;
+        return refreshSession().then(function (n) {
+          return sbRequest(path, { method: opts.method || 'GET', body: opts.body, prefer: opts.prefer, token: n.access_token });
+        });
+      });
+  });
+}
+
+function forceSignOut() {
+  clearAuth();
+  syncState.status = 'auth';
+  syncState.busy = false;
+  paintSync();
+}
+
+/* ---------- الصفوف ---------- */
+function isoOf(ms) { return new Date(num(ms) || Date.now()).toISOString(); }
+function invRow(inv) {
+  return { id: 'inv:' + inv.id, data: inv, deleted: false, updated_at: isoOf(inv.updated_at) };
+}
+function deadRow(id, ts) {
+  return { id: 'inv:' + id, data: { id: id, deleted: true, updated_at: num(ts) }, deleted: true, updated_at: isoOf(ts) };
+}
+function settingsRow() {
+  return {
+    id: 'settings:main', deleted: false, updated_at: isoOf(S.sync.settingsTs),
+    data: {
+      shop: S.shop, phone: S.phone, sellers: S.sellers, lastSeller: S.lastSeller,
+      updated_at: num(S.sync.settingsTs) || 0
+    }
+  };
+}
+
+function sbUpsert(rows) {
+  if (!rows.length) return Promise.resolve(0);
+  var url = '/rest/v1/invoices?on_conflict=id';
+  var prefer = 'resolution=merge-duplicates,return=minimal';
+  return apiFetch(url, { method: 'POST', body: rows, prefer: prefer }).then(function (r) {
+    if (r.ok) return rows.length;
+    if (r.status === 400) {
+      /* لو العمود updated_at نوعه مش نص، بنرفع من غيره والوقت يفضل جوه data */
+      var bare = rows.map(function (row) {
+        return { id: row.id, data: row.data, deleted: row.deleted };
+      });
+      return apiFetch(url, { method: 'POST', body: bare, prefer: prefer }).then(function (r2) {
+        if (r2.ok) return rows.length;
+        var e = new Error('upsert'); e.kind = 'error'; e.status = r2.status; throw e;
+      });
+    }
+    var e = new Error('upsert'); e.kind = 'error'; e.status = r.status; throw e;
+  });
+}
+
+function sbFetchAll() {
+  var q = '/rest/v1/invoices?select=id,data,deleted,updated_at&limit=5000';
+  return apiFetch(q).then(function (r) {
+    if (r.ok) return Array.isArray(r.body) ? r.body : [];
+    return apiFetch('/rest/v1/invoices?select=id,data,deleted&limit=5000').then(function (r2) {
+      if (r2.ok) return Array.isArray(r2.body) ? r2.body : [];
+      var e = new Error('fetch'); e.kind = 'error'; e.status = r2.status; throw e;
+    });
+  });
+}
+
+/* ---------- القائمة ---------- */
+function queuePush(id, quiet) {
+  if (!id) return;
+  if (S.queue.indexOf(id) === -1) S.queue.push(id);
+  if (!quiet) { saveState(); scheduleSync(1200); }
+}
+
+function flushQueue() {
+  var ids = S.queue.slice();
+  var rows = [];
+  ids.forEach(function (id) {
+    if (S.tombstones[id]) { rows.push(deadRow(id, S.tombstones[id])); return; }
+    var inv = findInvoice(id);
+    if (inv) rows.push(invRow(inv));
+    else rows.push(deadRow(id, Date.now()));
+  });
+  if (S.sync.settingsDirty && S.shop) rows.push(settingsRow());
+  if (!rows.length) { S.queue = []; return Promise.resolve(0); }
+  return sbUpsert(rows).then(function (n) {
+    S.queue = S.queue.filter(function (id) { return ids.indexOf(id) === -1; });
+    if (S.sync.settingsDirty && S.shop) S.sync.settingsDirty = false;
+    saveState();
+    return n;
+  });
+}
+
+/* ---------- الدمج: الأحدث بيفوز ---------- */
+function mergeRemote(rows) {
+  var local = {};
+  S.invoices.forEach(function (inv) { local[inv.id] = inv; });
+  var remoteIds = {};
+  var changed = false;
+  var push = [];
+
+  rows.forEach(function (row) {
+    if (!row || !row.id) return;
+    var rid = String(row.id);
+    var data = (row.data && typeof row.data === 'object') ? row.data : {};
+    var rts = num(data.updated_at) || (row.updated_at ? Date.parse(row.updated_at) : 0) || 0;
+
+    if (rid.indexOf('settings:') === 0) {
+      if (rts > (num(S.sync.settingsTs) || 0)) {
+        if (typeof data.shop === 'string') S.shop = data.shop;
+        if (typeof data.phone === 'string') S.phone = data.phone;
+        if (Array.isArray(data.sellers) && data.sellers.length) {
+          var sl = data.sellers.filter(function (x) { return typeof x === 'string' && x; });
+          if (sl.length) S.sellers = sl;
+        }
+        if (typeof data.lastSeller === 'string' && data.lastSeller) S.lastSeller = data.lastSeller;
+        S.sync.settingsTs = rts;
+        changed = true;
+      } else if ((num(S.sync.settingsTs) || 0) > rts && S.shop) {
+        S.sync.settingsDirty = true;
+      }
+      return;
+    }
+
+    var id = rid.indexOf('inv:') === 0 ? rid.slice(4) : rid;
+    remoteIds[id] = true;
+    var mine = local[id];
+
+    if (row.deleted === true || data.deleted === true) {
+      if (!mine || rts >= num(mine.updated_at)) {
+        if (mine) {
+          S.invoices = S.invoices.filter(function (x) { return x.id !== id; });
+          delete local[id];
+          changed = true;
+        }
+        S.tombstones[id] = Math.max(num(S.tombstones[id]) || 0, rts);
+      } else {
+        push.push(id);
+      }
+      return;
+    }
+
+    /* السحابة لسه فيها الصف، بس إحنا مسحناه بعد آخر تعديل: المسح بيفوز */
+    var tomb = num(S.tombstones[id]) || 0;
+    if (!mine && tomb && tomb >= rts) { push.push(id); return; }
+
+    var inc = normalizeInvoice(data);
+    inc.id = id;
+    if (!mine) {
+      S.invoices.push(inc);
+      local[id] = inc;
+      changed = true;
+    } else if (rts > num(mine.updated_at)) {
+      var idx = S.invoices.indexOf(mine);
+      if (idx !== -1) S.invoices[idx] = inc;
+      local[id] = inc;
+      changed = true;
+    } else if (num(mine.updated_at) > rts) {
+      push.push(id);
+    }
+  });
+
+  /* اللي على الموبايل ولسه مش على السحابة بيتزقّ لفوق */
+  S.invoices.forEach(function (inv) { if (!remoteIds[inv.id]) push.push(inv.id); });
+  Object.keys(S.tombstones).forEach(function (id) { if (!remoteIds[id]) push.push(id); });
+  push.forEach(function (id) { queuePush(id, true); });
+
+  if (changed) {
+    S.seq = S.invoices.reduce(function (m, x) { return Math.max(m, num(x.no)); }, num(S.seq) || 0);
+    saveState();
+  }
+  return changed;
+}
+
+/* ---------- المزامنة ---------- */
+function syncNow() {
+  if (!signedIn()) { syncState.status = 'idle'; paintSync(); return Promise.resolve('idle'); }
+  if (syncState.busy) return Promise.resolve(syncState.status);
+  if (navigator.onLine === false) { syncState.status = 'offline'; paintSync(); return Promise.resolve('offline'); }
+  syncState.busy = true;
+  syncState.status = 'syncing';
+  paintSync();
+  return sbFetchAll().then(function (rows) {
+    mergeRemote(rows);
+    return flushQueue();
+  }).then(function () {
+    S.sync.lastSync = Date.now();
+    saveState();
+    syncState.status = 'ok';
+    syncState.at = Date.now();
+    return 'ok';
+  }).catch(function (err) {
+    var kind = (err && err.kind) || 'error';
+    if (kind === 'auth') { clearAuth(); syncState.status = 'auth'; }
+    else if (kind === 'offline') syncState.status = 'offline';
+    else syncState.status = 'error';
+    return syncState.status;
+  }).then(function (st) {
+    syncState.busy = false;
+    paintSync();
+    if (st === 'ok' && (route.name === 'home' || route.name === 'settings' || route.name === 'invoices' || route.name === 'cust' || route.name === 'stats')) {
+      render();
+    }
+    return st;
+  });
+}
+
+var syncTimer = null;
+function scheduleSync(ms) {
+  if (!signedIn()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(function () { syncNow(); }, ms || 1500);
+}
+
+function startSyncLoop() {
+  if (!signedIn() || window.__syncLoop) return;
+  window.__syncLoop = true;
+  window.addEventListener('online', function () { syncState.status = 'idle'; paintSync(); syncNow(); });
+  window.addEventListener('offline', function () { syncState.status = 'offline'; paintSync(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && signedIn() && Date.now() - (num(S.sync.lastSync) || 0) > 120000) syncNow();
+  });
+  setInterval(function () {
+    if (!signedIn() || document.visibilityState !== 'visible') return;
+    if (S.queue.length || Date.now() - (num(S.sync.lastSync) || 0) > 300000) syncNow();
+  }, 60000);
+}
+
+/* ---------- نص الحالة ---------- */
+function syncLineText() {
+  if (!signedIn()) return '';
+  var st = syncState.status;
+  if (st === 'syncing') return 'بيزامن…';
+  if (st === 'auth') return 'الحساب محتاج تسجيل دخول تاني';
+  if (st === 'offline') return 'مفيش نت — هيتم المزامنة أول ما يرجع';
+  if (st === 'error') return 'المزامنة واقفة دلوقتي — جرّب "مزامنة الآن"';
+  if (S.queue.length) return 'فيه ' + invoicesWord(S.queue.length) + ' مستنية تترفع';
+  if (!num(S.sync.lastSync)) return 'متزامن';
+  return 'متزامن · آخر مزامنة ' + timeStr(S.sync.lastSync);
+}
+
+function paintSync() {
+  var line = document.getElementById('sync-line');
+  if (line) line.textContent = syncLineText();
+  var acct = document.getElementById('acct-state');
+  if (acct) acct.textContent = syncLineText() || 'مش متزامن';
+  var pill = document.getElementById('sync-pill');
+  if (pill) {
+    pill.className = 'sync-pill ' + (syncState.status === 'ok' ? 'ok' : syncState.status === 'syncing' ? 'busy' :
+      (syncState.status === 'offline' || syncState.status === 'error' || syncState.status === 'auth') ? 'bad' : '');
+  }
+}
+
+/* ---------- شاشة الدخول ---------- */
+VIEWS.login = function () {
+  var a = readAuth();
+  return '<div class="login">' +
+    '<div class="lg-mark">ف</div>' +
+    '<h1 class="lg-title">فواتير <span>المعرض</span></h1>' +
+    '<p class="lg-sub">سجّل دخولك، وفواتيرك وعملاءك هيفضلوا معاك على أي موبايل.</p>' +
+    '<div class="card stack lg-card">' +
+    '<div class="field"><label for="lg-email">الإيميل</label>' +
+    '<input id="lg-email" type="email" dir="ltr" inputmode="email" autocomplete="username" spellcheck="false" value="' + esc(a ? a.email : '') + '"></div>' +
+    '<div class="field"><label for="lg-pass">الباسورد</label>' +
+    '<input id="lg-pass" type="password" dir="ltr" autocomplete="current-password"></div>' +
+    '<div class="lg-err" id="lg-err" role="alert" hidden></div>' +
+    '<button class="btn primary" data-act="login-go" id="lg-go">تسجيل الدخول</button>' +
+    '</div>' +
+    '<button class="btn ghost lg-skip" data-act="login-skip">كمّل من غير حساب</button>' +
+    '<p class="hint" style="text-align:center">من غير حساب كل حاجة بتتحفظ على الموبايل ده بس.</p>' +
+    '</div>';
+};
+
+AFTER.login = function () {
+  var em = document.getElementById('lg-email');
+  if (em && !em.value) { try { em.focus(); } catch (e) {} }
+};
+
+function loginError(msg) {
+  var box = document.getElementById('lg-err');
+  if (box) { box.textContent = msg; box.hidden = false; }
+}
+function loginBusy(on) {
+  var btn = document.getElementById('lg-go');
+  if (!btn) return;
+  btn.disabled = !!on;
+  btn.textContent = on ? 'بيدخل…' : 'تسجيل الدخول';
+}
+
+var AUTH_ACTIONS = {};
+AUTH_ACTIONS['login-go'] = function () {
+  var email = String((document.getElementById('lg-email') || {}).value || '').trim();
+  var pass = String((document.getElementById('lg-pass') || {}).value || '');
+  var box = document.getElementById('lg-err');
+  if (box) box.hidden = true;
+  if (!email || email.indexOf('@') < 1 || email.indexOf('.') < 2) { loginError('اكتب إيميل صحيح'); return; }
+  if (!pass) { loginError('اكتب الباسورد'); return; }
+  if (navigator.onLine === false) { loginError('مفيش نت — اتأكد من الاتصال وحاول تاني'); return; }
+  loginBusy(true);
+  signIn(email, pass).then(function () {
+    return syncNow();
+  }).then(function () {
+    loginBusy(false);
+    startSyncLoop();
+    var has = !!S.shop || S.invoices.length > 0;
+    reset(has ? 'home' : 'setup', {});
+    toast('دخلت — بياناتك بتتزامن دلوقتي');
+  }).catch(function (err) {
+    loginBusy(false);
+    var kind = err && err.kind;
+    if (kind === 'creds' && err && err.code === 'email_not_confirmed') loginError('الإيميل ده لسه مش متأكد — أكّده من لوحة Supabase الأول');
+    else if (kind === 'creds') loginError('الإيميل أو الباسورد غلط');
+    else if (kind === 'offline') loginError('مفيش نت — اتأكد من الاتصال وحاول تاني');
+    else if (kind === 'throttle') loginError('محاولات كتير — استنى دقيقة وحاول تاني');
+    else loginError('حصلت مشكلة في الدخول، حاول تاني');
+  });
+};
+
+AUTH_ACTIONS['login-skip'] = function () {
+  reset(S.shop ? 'home' : 'setup', {});
+};
+
+AUTH_ACTIONS['nav-login'] = function () { nav('login'); };
+
+AUTH_ACTIONS['sync-now'] = function () {
+  if (!signedIn()) { nav('login'); return; }
+  toast('بيزامن…');
+  syncNow().then(function (st) {
+    if (st === 'ok') toast('تمت المزامنة');
+    else if (st === 'offline') toast('مفيش نت دلوقتي');
+    else if (st === 'auth') { toast('محتاج تدخل تاني'); nav('login'); }
+    else toast('المزامنة ماحصلتش، جرّب تاني');
+  });
+};
+
+AUTH_ACTIONS['sign-out'] = function () {
+  if (!window.confirm('هتخرج من الحساب؟ الفواتير اللي على الموبايل هتفضل زي ما هي.')) return;
+  clearAuth();
+  syncState.status = 'idle';
+  render();
+  toast('خرجت من الحساب — بياناتك على الموبايل زي ما هي');
+};
 /* ---------------- الأفعال ---------------- */
 function setVal(id, v) { var el = document.getElementById(id); if (el) el.value = v; }
 function focusEl(id) { var el = document.getElementById(id); if (el) { try { el.focus(); } catch (e) {} } }
@@ -1524,6 +1991,7 @@ function saveDraft() {
   }
   if (draft.seller) S.lastSeller = draft.seller;
   saveState();
+  queuePush(inv.id);
 
   toast(disc > 0 ? 'الفاتورة اتحفظت — خصم ' + money(disc) : 'الفاتورة اتحفظت');
   var wasEdit = !!draft.id;
@@ -1606,7 +2074,10 @@ var ACTIONS = {
     if (!shop) { toast('اكتب اسم المحل'); focusEl('set-shop'); return; }
     S.shop = shop;
     S.phone = phone;
+    S.sync.settingsTs = Date.now();
+    S.sync.settingsDirty = true;
     saveState();
+    scheduleSync(1500);
     reset('home');
     toast('تمام، يلا نبدأ');
   },
@@ -1646,7 +2117,9 @@ var ACTIONS = {
     if (!inv) return;
     if (!window.confirm('تمسح فاتورة رقم ' + inv.no + ' بتاعة ' + (inv.customer || '') + '؟')) return;
     S.invoices = S.invoices.filter(function (x) { return x.id !== id; });
+    S.tombstones[id] = Date.now();
     saveState();
+    queuePush(id);
     toast('الفاتورة اتمسحت');
     back();
   },
@@ -1702,6 +2175,7 @@ var ACTIONS = {
     inv.pay = 'cash';
     inv.updated_at = Date.now();
     saveState();
+    queuePush(inv.id);
     render();
     toast('اتعلّمت مدفوعة');
   },
@@ -1714,7 +2188,10 @@ var ACTIONS = {
     S.shop = shop;
     S.phone = phone;
     if (sellers.length) S.sellers = sellers;
+    S.sync.settingsTs = Date.now();
+    S.sync.settingsDirty = true;
     saveState();
+    scheduleSync(1500);
     toast('الإعدادات اتحفظت');
     render();
   },
@@ -1746,6 +2223,7 @@ var ACTIONS = {
     if (!window.confirm('هتمسح كل الفواتير والإعدادات من الجهاز. متأكد؟')) return;
     if (!window.confirm('آخر تأكيد: مسح كل البيانات نهائي.')) return;
     try { localStorage.removeItem(KEY); } catch (e) {}
+    clearAuth();
     S = blankState();
     saveState();
     draft = null;
@@ -1757,6 +2235,11 @@ var ACTIONS = {
   'print-period': function () { nav('print', { kind: 'period', p: ui.period }); },
   'print-go': function () { window.print(); }
 };
+
+/* أفعال الحساب والمزامنة (بتتعرّف في part7) */
+if (typeof AUTH_ACTIONS !== 'undefined') {
+  Object.keys(AUTH_ACTIONS).forEach(function (k) { ACTIONS[k] = AUTH_ACTIONS[k]; });
+}
 
 /* ---------------- الأحداث ---------------- */
 function onDocClick(e) {
@@ -1833,7 +2316,11 @@ function onDocChange(e) {
       var next = normalize(data);
       if (!next.invoices.length && !next.shop) { toast('الملف مفيهوش بيانات فواتير'); return; }
       S = next;
+      S.sync.settingsTs = Date.now();
+      S.sync.settingsDirty = true;
+      S.invoices.forEach(function (inv) { queuePush(inv.id, true); });
       saveState();
+      scheduleSync(1500);
       reset('home');
       toast('اترجعت ' + invoicesWord(S.invoices.length));
     } catch (err) { toast('الملف مش صالح'); }
@@ -1855,7 +2342,8 @@ function boot() {
       if (!next.invoices.length && !next.shop) return;
       S = next;
       saveState();
-      render();
+      if (route.name === 'login') { reset(S.shop ? 'home' : 'setup', {}); }
+      else render();
       toast('رجّعنا فواتيرك من النسخة المحفوظة');
     }).catch(function () {});
   }
@@ -1877,9 +2365,13 @@ function boot() {
     if (b) b.hidden = false;
   });
 
-  route = { name: S.shop ? 'home' : 'setup', params: {} };
+  /* أول تشغيل على جهاز جديد: شاشة الدخول الأول (وفيها "كمّل من غير حساب") */
+  var freshDevice = !readLocal() && !S.invoices.length && !S.shop;
+  route = { name: (!freshDevice || signedIn()) ? (S.shop ? 'home' : 'setup') : 'login', params: {} };
   stack = [];
   render();
+
+  if (signedIn()) { startSyncLoop(); scheduleSync(900); }
 
   /* نحمّل خط التوقيع بدري عشان يكون جاهز قبل أي تصدير */
   try { sigFont(); } catch (e) {}
