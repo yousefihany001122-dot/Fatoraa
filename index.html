@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>فواتير المعرض</title>
 <meta name="theme-color" content="#0B1220">
-<meta name="app-version" content="2.8">
+<meta name="app-version" content="2.9">
 <meta name="description" content="فواتير المعرض: اعمل فاتورة في ثانية وابعتها صورة على واتساب">
-<link rel="manifest" href="manifest.json?v=2.8">
+<link rel="manifest" href="manifest.json?v=2.9">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -350,6 +350,83 @@
     .card{box-shadow:none;border:0;padding:0}
     .pr-tbl{font-size:11px}
   }
+  /* ---------- الفلاتر (2.9) ---------- */
+  .more-row{display:flex;align-items:center;gap:12px;width:100%;text-align:right;cursor:pointer;
+    background:linear-gradient(165deg,rgba(25,40,64,.92),rgba(13,22,38,.96));border:1px solid var(--line);
+    border-radius:var(--radius);padding:14px;color:var(--ink);font-family:inherit;box-shadow:var(--shadow)}
+  .more-row:active{background:rgba(255,255,255,.07)}
+  .more-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;
+    background:rgba(56,189,248,.16);color:#7DD3FC}
+  .more-tx{flex:1;min-width:0;display:flex;flex-direction:column}
+  .more-tx b{font-size:15px;font-weight:800}
+  .more-tx small{font-size:12px;color:var(--muted)}
+  .more-badge{min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:#EF4444;color:#fff;
+    font-size:12.5px;font-weight:800;display:grid;place-items:center;box-shadow:0 4px 12px rgba(239,68,68,.45)}
+  .more-chev{color:var(--muted);font-size:20px;line-height:1}
+
+  .flt-tabs{display:flex;gap:8px}
+  .flt-tab{flex:1;font-family:inherit;font-size:13.5px;font-weight:700;padding:10px 6px;border-radius:12px;
+    background:rgba(255,255,255,.05);border:1.5px solid var(--line);color:#C9D8F0;cursor:pointer}
+  .flt-tab i{font-style:normal;opacity:.7;font-size:12px}
+  .flt-tab.on{background:var(--brand-soft);border-color:var(--brand);color:#DCE9FF}
+
+  .flt-list{display:flex;flex-direction:column;gap:9px}
+  .flt-row{display:flex;align-items:center;gap:10px;padding:12px 13px;border-radius:16px;
+    background:linear-gradient(165deg,rgba(25,40,64,.92),rgba(13,22,38,.96));
+    border:1px solid var(--line);border-right:3px solid rgba(122,162,255,.35);cursor:pointer}
+  .flt-row.due{border-right-color:#F87171;background:linear-gradient(165deg,rgba(60,26,34,.92),rgba(20,14,24,.96))}
+  .flt-row.near{border-right-color:#FBBF24}
+  .flt-main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .flt-main b{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .flt-main small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .flt-main small.st-due{color:#FCA5A5}
+  .flt-main small.st-near{color:#FCD34D}
+  .flt-main small.st-later{color:#6EE7B7}
+  .flt-chip{font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;white-space:nowrap;
+    background:rgba(148,166,198,.16);color:#C7D6EC}
+  .flt-chip.due{background:rgba(248,113,113,.18);color:#FCA5A5}
+  .flt-chip.near{background:rgba(251,191,36,.18);color:#FCD34D}
+  .flt-chip.later{background:rgba(52,211,153,.16);color:#6EE7B7}
+  .flt-chip.big{font-size:13px;padding:7px 13px;margin:8px 0 4px;display:inline-block}
+  .flt-wa{flex:0 0 auto;width:40px;height:40px;border-radius:13px;border:0;background:#25D366;color:#06381B;
+    display:grid;place-items:center;cursor:pointer}
+  .flt-wa[disabled]{opacity:.4;pointer-events:none}
+
+  .flt-head{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+  .flt-nm{font-size:19px;font-weight:800}
+  .flt-st-list{display:flex;flex-direction:column;gap:9px}
+  .flt-st{padding:12px 13px;border-radius:16px;background:rgba(255,255,255,.04);
+    border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+  .flt-st.due{background:rgba(248,113,113,.09);border-color:rgba(248,113,113,.35)}
+  .flt-st-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .flt-st-top b{font-size:14.5px;font-weight:800;flex:1;min-width:0}
+  .flt-st-int{font-size:12px;color:var(--muted);white-space:nowrap}
+  .flt-st-in{display:flex;align-items:center;gap:8px}
+  .flt-st-in input.flt-date{flex:1;padding:10px 12px;font-size:14px}
+  .flt-st-in .btn.sm{width:auto;flex:0 0 auto}
+  .flt-st-due{font-size:12px;color:var(--muted)}
+  .flt-acts{display:flex;flex-direction:column;gap:9px}
+
+  .flt-seg{display:flex;gap:8px}
+  .flt-seg-b{flex:1;font-family:inherit;font-size:14px;font-weight:800;padding:12px 6px;border-radius:12px;
+    background:rgba(255,255,255,.05);border:1.5px solid var(--line);color:#C9D8F0;cursor:pointer}
+  .flt-seg-b.on{background:var(--brand-soft);border-color:var(--brand);color:#DCE9FF}
+
+  .flt-ast{display:flex;flex-direction:column;gap:8px}
+  .flt-arow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;
+    background:rgba(255,255,255,.03);border:1px solid var(--line)}
+  .flt-arow.on{background:rgba(59,130,246,.09);border-color:rgba(96,165,250,.4)}
+  .flt-chk{flex:0 0 auto;width:26px;height:26px;border-radius:8px;border:1.5px solid var(--line);
+    background:rgba(255,255,255,.06);color:#fff;font-size:15px;font-weight:800;display:grid;place-items:center;
+    cursor:pointer;font-family:inherit;padding:0}
+  .flt-arow.on .flt-chk{background:var(--brand);border-color:var(--brand)}
+  .flt-aname{flex:1;min-width:0;display:flex;flex-direction:column}
+  .flt-aname b{font-size:13.5px;font-weight:800}
+  .flt-aname small{font-size:11.5px;color:var(--muted)}
+  .flt-arow input.flt-date{width:132px;flex:0 0 auto;padding:9px 10px;font-size:13px}
+  .flt-next{font-size:13.5px;color:#DCE9FF;background:rgba(59,130,246,.12);border:1px solid rgba(96,165,250,.35);
+    border-radius:14px;padding:11px 13px;text-align:center}
+  .flt-next.muted{background:rgba(255,255,255,.04);border-color:var(--line);color:var(--muted)}
 </style>
 </head>
 <body>
@@ -380,6 +457,6 @@
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=2.8"></script>
+<script src="app.js?v=2.9"></script>
 </body>
 </html>
