@@ -1,10 +1,10 @@
-/* فواتير المعرض — نسخة 2.8
+/* فواتير المعرض — نسخة 3.0
    بناء من الأول: شاشة واحدة بس في الـ DOM في أي لحظة، ومكدس تنقّل حقيقي. */
 'use strict';
 
-var VERSION = '2.9';
+var VERSION = '3.0';
 var KEY = 'fawatery.v1';
-var LOY_NEED = 5, LOY_PCT = 10, LOY_CAP = 500, AC_LIMIT = 6;
+var AC_LIMIT = 6;
 var CURRENCY = 'ج.م';
 var DEFAULT_SELLERS = ['يوسف', 'أ. هاني', 'محمد'];
 var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -215,9 +215,7 @@ function itemsTotal(inv) {
   return (inv.items || []).reduce(function (a, it) { return a + num(it.price) * num(it.qty); }, 0);
 }
 function custKey(inv) { return normPhone(inv && inv.cphone) || ('n:' + normName(inv && inv.customer)); }
-/* ---------- الولاء: كل 5 فواتير مدفوعة = خصم 10% بحد أقصى 500 ---------- */
-
-/* بيع نقدي/زبون عابر: مش عميل ومش بيدخل في حساب الخصم */
+/* بيع نقدي/زبون عابر: مش عميل */
 var WALKIN_NAME = 'نقدي';
 function isWalkin(name) {
   var s = normName(name);
@@ -239,37 +237,6 @@ function sameCustomer(inv, name, phone) {
   var n = normName(name), iname = normName(inv && inv.customer);
   return !!n && n === iname;
 }
-/* أي فاتورة مش آجل بتتحسب مدفوعة — حتى الفواتير القديمة اللي ملهاش علامة دفع */
-function isPaid(inv) {
-  var p = String((inv && inv.pay) || '');
-  return p !== 'credit' && p !== 'آجل';
-}
-
-/* عداد العميل = الفواتير المدفوعة بعد آخر فاتورة اتاخد عليها خصم */
-function paidCountFor(name, phone) {
-  if (isWalkin(name)) return 0;
-  if (!normName(name) && !normPhone(phone)) return 0;
-  var last = 0;
-  S.invoices.forEach(function (inv) {
-    if (sameCustomer(inv, name, phone) && discOf(inv) > 0) last = Math.max(last, num(inv.ts));
-  });
-  return S.invoices.filter(function (inv) {
-    return sameCustomer(inv, name, phone) && isPaid(inv) && num(inv.ts) > last && !isWalkin(inv.customer);
-  }).length;
-}
-/* هل العميل ده مستحق خصم دلوقتي؟ (البيع النقدي مستثنى) */
-function dueFor(name, phone) {
-  return !isWalkin(name) && paidCountFor(name, phone) >= LOY_NEED;
-}
-function discFor(gross) { return Math.min(LOY_CAP, Math.round(num(gross) * LOY_PCT) / 100); }
-function loyWords(n) {
-  var left = LOY_NEED - num(n);
-  if (left <= 0) return 'العميل ده كمل ' + LOY_NEED + ' فواتير — خصم 10% لحد 500 جنيه';
-  if (left === 1) return 'فاضلك فاتورة واحدة وتاخد خصم 10%';
-  if (left === 2) return 'فاضلك فاتورتين وتاخد خصم 10%';
-  return 'فاضلك ' + left + ' فواتير وتاخد خصم 10%';
-}
-
 /* العملاء: آخر اسم ورقم لكل عميل من الفواتير (نفس منطق مطابقة الولاء) */
 function customerIndex() {
   var groups = [];
@@ -532,15 +499,9 @@ VIEWS.home = function () {
   var custs = customerIndex();
   var dayInvs = periodInvoices('day');
   var monthInvs = periodInvoices('month');
-  var dueN = custs.filter(function (c) { return paidCountFor(c.name, c.phone) >= LOY_NEED; }).length;
-
-  var banner = dueN
-    ? (dueN === 1
-        ? 'عميل واحد مستحق خصم 10% — افتح فاتورة جديدة وهو هيتطبّق لوحده'
-        : dueN + ' عملاء مستحقين خصم 10% — افتح فاتورة جديدة وهو هيتطبّق لوحده')
-    : (monthInvs.length
-        ? 'الشهر ده: ' + invoicesWord(monthInvs.length) + ' بإجمالي ' + money(sumGrand(monthInvs))
-        : 'لسه مفيش فواتير الشهر ده — ابدأ بأول فاتورة');
+  var banner = monthInvs.length
+    ? 'الشهر ده: ' + invoicesWord(monthInvs.length) + ' بإجمالي ' + money(sumGrand(monthInvs))
+    : 'لسه مفيش فواتير الشهر ده — ابدأ بأول فاتورة';
 
   var stats = '<div class="hstats">' +
     hstatHTML('nav-cust', 'cust', '#A78BFA', 'rgba(167,139,250,.22)', fmt(custs.length), '', 'عدد العملاء') +
@@ -580,7 +541,7 @@ VIEWS.invoices = function () {
 /* ---------------- 3) الفاتورة (جديدة / تعديل) ---------------- */
 function blankDraft() {
   return { id: null, no: 0, ts: 0, customer: '', cphone: '', seller: S.lastSeller || S.sellers[0] || '',
-           pay: 'cash', mfg: '', disc: 0, discOn: false, walkin: false,
+           pay: 'cash', mfg: '', walkin: false,
            items: [{ name: '', qty: '1', price: '' }] };
 }
 
@@ -590,7 +551,6 @@ function draftFrom(inv) {
     seller: inv.seller || S.lastSeller || '',
     pay: inv.pay === 'credit' ? 'credit' : 'cash',
     mfg: mfgOf(inv) ? String(mfgOf(inv)) : '',
-    disc: discOf(inv), discOn: discOf(inv) > 0,
     walkin: isWalkin(inv.customer),
     items: (inv.items || []).map(function (it) {
       return { name: it.name || '', qty: String(it.qty || 1), price: it.price ? String(it.price) : '' };
@@ -634,10 +594,6 @@ VIEWS.form = function () {
     '<input id="f-phone" data-f="cphone" inputmode="tel" value="' + esc(draft.walkin ? '' : draft.cphone) + '"' +
     ' placeholder="' + (draft.walkin ? 'مش مطلوب في البيع النقدي' : '01xxxxxxxxx') + '" autocomplete="off"' +
     (draft.walkin ? ' disabled' : '') + '></div>';
-  html += '<div class="loy" id="loy" hidden>' +
-    '<div class="loy-top"><span id="loy-txt"></span></div>' +
-    '<div class="loy-sub" id="loy-sub" hidden></div>' +
-    '<button type="button" class="chip loy-chip" id="loy-btn" data-act="toggle-disc" hidden>طبّق الخصم</button></div>';
   html += '<div><div class="items-head"><b>الدفع</b></div>' +
     '<div class="chips">' +
     '<button type="button" class="chip' + (draft.pay !== 'credit' ? ' on' : '') + '" data-act="pick-pay" data-v="cash">نقدي</button>' +
@@ -651,7 +607,6 @@ VIEWS.form = function () {
   html += '<div class="totals">' +
     '<div class="trow"><span>إجمالي البضاعة</span><b id="t-sub">0 ' + CURRENCY + '</b></div>' +
     '<div class="trow" id="t-mfg-row" hidden><span>المصنعية</span><b id="t-mfg">0 ' + CURRENCY + '</b></div>' +
-    '<div class="trow" id="t-disc-row" hidden><span>خصم</span><b id="t-disc">0 ' + CURRENCY + '</b></div>' +
     '<div class="tdiv"></div>' +
     '<div class="tgrand"><span>الإجمالي المطلوب</span><b id="t-grand">0 ' + CURRENCY + '</b></div></div>';
   html += '<button class="btn primary" type="submit" id="f-save">' + (editing ? 'حفظ التعديل' : 'اعمل الفاتورة') + '</button>';
@@ -661,7 +616,6 @@ VIEWS.form = function () {
 };
 
 AFTER.form = function () {
-  updateLoyalty();
   updateTotals();
 };
 
@@ -850,35 +804,24 @@ VIEWS.stats = function () {
 
 /* ---------------- 8) العملاء ---------------- */
 VIEWS.cust = function () {
-  var list = customerIndex().map(function (c) {
-    c.paid = paidCountFor(c.name, c.phone);
-    c.due = c.paid >= LOY_NEED;
-    return c;
-  }).sort(function (a, b) {
-    return (b.due ? 1 : 0) - (a.due ? 1 : 0) || b.paid - a.paid || b.ts - a.ts;
-  });
+  var list = customerIndex();
 
   var walk = walkinStats();
   var walkRow = walk.count
     ? '<div class="cust-row walkin"><div class="cust-top"><span class="cust-name">نقدي</span></div>' +
       '<div class="cust-meta">' + esc(invoicesWord(walk.count)) + ' · ' + esc(money(walk.total)) + '</div>' +
-      '<div class="cust-loy walkin-loy">بيع نقدي — مش بيدخل في حساب الخصم</div></div>'
+      '</div>'
     : '';
   var html = headHTML('العملاء');
   if (!list.length && !walk.count) {
-    return html + '<div class="empty">لسه مفيش عملاء. أول فاتورة بتضيف العميل هنا لوحده.</div>' +
-      '<p class="hint">كل 5 فواتير مدفوعة للعميل بتديله خصم 10% على الفاتورة اللي بعدها، بحد أقصى 500 ج.م.</p>';
+    return html + '<div class="empty">لسه مفيش عملاء. أول فاتورة بتضيف العميل هنا لوحده.</div>';
   }
   html += '<div class="cust">' + list.map(function (c) {
     return '<div class="cust-row">' +
-      '<div class="cust-top"><span class="cust-name">' + esc(c.name || 'بدون اسم') +
-      (c.due ? '<span class="badge">خصم جاهز</span>' : '') + '</span>' +
-      '<span class="cust-cnt">' + esc(fmt(c.paid)) + ' من ' + LOY_NEED + '</span></div>' +
+      '<div class="cust-top"><span class="cust-name">' + esc(c.name || 'بدون اسم') + '</span></div>' +
       '<div class="cust-meta">' + esc(c.phone || 'مفيش رقم') + ' · ' + esc(invoicesWord(c.count)) + ' · ' + esc(money(c.total)) + '</div>' +
-      '<div class="cust-loy">' + esc(loyWords(c.paid)) + '</div>' +
       '</div>';
   }).join('') + walkRow + '</div>';
-  html += '<p class="hint">كل 5 فواتير مدفوعة للعميل بتديله خصم 10% على الفاتورة اللي بعدها، بحد أقصى 500 ج.م. الفاتورة الآجلة مش بتتحسب غير لما تتعلّم مدفوعة. البيع النقدي مش بيدخل في الحساب.</p>';
   return html;
 };
 
@@ -2332,18 +2275,13 @@ function draftGross() { return draftSub() + Math.max(0, toNum(draft.mfg)); }
 function updateTotals() {
   var sub = draftSub();
   var mfg = Math.max(0, toNum(draft.mfg));
-  var disc = Math.max(0, Math.min(sub + mfg, num(draft.disc)));
-  var g = Math.max(0, sub + mfg - disc);
+  var g = Math.max(0, sub + mfg);
   var a = document.getElementById('t-sub');
   if (a) a.textContent = money(sub);
   var row = document.getElementById('t-mfg-row');
   if (row) row.hidden = !(mfg > 0);
   var b = document.getElementById('t-mfg');
   if (b) b.textContent = money(mfg);
-  var drow = document.getElementById('t-disc-row');
-  if (drow) drow.hidden = !(disc > 0);
-  var dd = document.getElementById('t-disc');
-  if (dd) dd.textContent = '− ' + money(disc);
   var c = document.getElementById('t-grand');
   if (c) c.textContent = money(g);
 }
@@ -2375,7 +2313,6 @@ function rowInput(el) {
     var it = draft.items[i];
     if (String(it.name || '').trim() || toNum(it.price) > 0) appendRow();
   }
-  updateLoyalty();
   updateTotals();
 }
 
@@ -2383,56 +2320,7 @@ function rowDelete(i) {
   if (draft.items.length <= 1) { draft.items = [{ name: '', qty: '1', price: '' }]; }
   else { draft.items.splice(i, 1); }
   renumberRows();
-  updateLoyalty();
   updateTotals();
-}
-
-/* شريط الولاء في الفورم: بيان الخصم + مفتاح التطبيق، أو تقدّم العميل بالكلام */
-function draftKey() {
-  if (!draft) return '';
-  var phone = normPhone(draft.cphone);
-  if (phone) return phone;
-  var name = normName(draft.customer);
-  return name ? ('n:' + name) : '';
-}
-
-function updateLoyalty() {
-  var box = document.getElementById('loy');
-  if (!box || !draft) return;
-  var key = draftKey();
-  if (!key || draft.walkin) {
-    draft.disc = 0; draft.discOn = false;
-    box.hidden = true;
-    return;
-  }
-  if (isWalkin(draft.customer)) {
-    draft.disc = 0; draft.discOn = false; draft.discTouched = false; draft.discKey = '';
-    box.hidden = true;
-    return;
-  }
-  if (draft.discKey !== key) { draft.discKey = key; draft.discTouched = false; }
-  var n = paidCountFor(draft.customer, draft.cphone);
-  var due = (n >= LOY_NEED) || !!(draft.id && num(draft.disc) > 0);
-  box.hidden = false;
-  if (!due) { draft.discOn = false; draft.discTouched = false; }
-  else if (!draft.discTouched) draft.discOn = true;   /* بيتطبّق لوحده أول ما يختار عميل مستحق */
-  draft.disc = draft.discOn ? discFor(draftGross()) : 0;
-  var t = document.getElementById('loy-txt');
-  var sub = document.getElementById('loy-sub');
-  var btn = document.getElementById('loy-btn');
-  if (t) t.textContent = due
-    ? 'العميل ده كمل ' + LOY_NEED + ' فواتير — خصم 10% لحد 500 جنيه'
-    : loyWords(n);
-  if (sub) {
-    sub.hidden = !(due && draft.disc > 0);
-    sub.textContent = (due && draft.disc > 0) ? 'الخصم المطبّق ' + money(draft.disc) : '';
-  }
-  if (btn) {
-    btn.hidden = !due;
-    btn.textContent = draft.discOn ? 'الخصم مطبّق ✓' : 'طبّق الخصم';
-    btn.className = 'chip loy-chip' + (draft.discOn ? ' on' : '');
-  }
-  box.className = 'loy' + (due ? ' due' : '');
 }
 
 function hideAC() {
@@ -2477,7 +2365,6 @@ function pickCustomer(i) {
   setVal('f-cust', draft.customer);
   setVal('f-phone', draft.cphone);
   hideAC();
-  updateLoyalty();
   updateTotals();
   focusEl('f-cust');
 }
@@ -2500,23 +2387,15 @@ function saveDraft() {
   var now = Date.now();
   var inv = draft.id ? findInvoice(draft.id) : null;
 
-  /* الخصم: بيتحسب من البضاعة + المصنعية، 10% بحد أقصى 500 — والبيع النقدي مستثنى */
-  var gross = total + mfg;
-  var disc = 0;
-  if (draft.discOn && !walkin && !isWalkin(cust)) {
-    if (dueFor(cust, phone) || (draft.id && num(draft.disc) > 0)) disc = discFor(gross);
-  }
-  disc = Math.max(0, Math.min(gross, disc));
-
   if (inv) {
     inv.customer = cust; inv.cphone = phone; inv.items = items;
-    inv.total = total; inv.mfg = mfg; inv.disc = disc; inv.seller = draft.seller || '';
+    inv.total = total; inv.mfg = mfg; inv.seller = draft.seller || '';
     inv.pay = draft.pay || 'cash'; inv.updated_at = now;
   } else {
     var maxNo = S.invoices.reduce(function (m, x) { return Math.max(m, num(x.no)); }, 0);
     inv = {
       id: uid(), no: Math.max(999, maxNo) + 1, customer: cust, cphone: phone, items: items,
-      total: total, mfg: mfg, disc: disc, ts: now, seller: draft.seller || '', pay: draft.pay || 'cash',
+      total: total, mfg: mfg, disc: 0, ts: now, seller: draft.seller || '', pay: draft.pay || 'cash',
       shop: S.shop, sphone: S.phone, updated_at: now
     };
     S.invoices.push(inv);
@@ -2526,7 +2405,7 @@ function saveDraft() {
   saveState();
   queuePush(inv.id);
 
-  toast(disc > 0 ? 'الفاتورة اتحفظت — خصم ' + money(disc) : 'الفاتورة اتحفظت');
+  toast('الفاتورة اتحفظت');
   var wasEdit = !!draft.id;
   draft = null;
   if (wasEdit && stack.length) {
@@ -2687,19 +2566,9 @@ var ACTIONS = {
     if (!draft) return;
     draft.walkin = !draft.walkin;
     if (draft.walkin) { draft.customer = ''; draft.cphone = ''; }
-    draft.discOn = false; draft.discTouched = true; draft.disc = 0;
     render();
     toast(draft.walkin ? 'فاتورة عميل نقدي — من غير اسم ولا رقم' : 'فاتورة باسم عميل');
     if (!draft.walkin) focusEl('f-cust');
-  },
-
-  'toggle-disc': function () {
-    if (!draft) return;
-    draft.discOn = !draft.discOn;
-    draft.discTouched = true;
-    updateLoyalty();
-    updateTotals();
-    toast(draft.discOn ? 'الخصم اتطبّق: ' + money(draft.disc) : 'الخصم اتشال');
   },
 
   'mark-paid': function (el) {
@@ -2812,10 +2681,10 @@ function onFieldInput(el) {
       var wb = document.getElementById('f-walkin');
       if (wb) { wb.className = 'chip sm'; wb.textContent = 'عميل نقدي'; }
     }
-    renderAC(el.value); updateLoyalty(); updateTotals();
+    renderAC(el.value); updateTotals();
   }
-  else if (f === 'cphone') { draft.cphone = el.value; updateLoyalty(); updateTotals(); }
-  else if (f === 'mfg') { draft.mfg = el.value; updateLoyalty(); updateTotals(); }
+  else if (f === 'cphone') { draft.cphone = el.value; updateTotals(); }
+  else if (f === 'mfg') { draft.mfg = el.value; updateTotals(); }
 }
 
 function onDocInput(e) {
